@@ -1,0 +1,31 @@
+{
+  "name": "note-me",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=24.7"
+  },
+  "scripts": {
+    "dev:server": "npm run dev -w server",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "start": "npm start -w server",
+    "cli": "node --env-file-if-exists=.env server/src/cli.ts",
+    "test": "npm test -w server",
+    "typecheck": "tsc -p server && tsc -p web",
+    "icons": "node scripts/make-icons.ts"
+  },
+  "dependencies": {
+    "fractional-indexing": "^3.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "typescript": "^5.9.0"
+  }
+}

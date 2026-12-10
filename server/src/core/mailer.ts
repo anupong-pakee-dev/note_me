@@ -1,0 +1,125 @@
+import nodemailer from 'nodemailer';
+import { type DB, type Row, nowIso } from '../db/index.ts';
+
+// E-mail goes through a queue (mail_outbox): requests never wait for the mail
+// server, and failed sends are retried with growing delays (NFR-11).
+// Every text lives in the template table below, in both languages (NFR-8).
+
+export type MailTemplate =
+  | 'verify_email'
+  | 'account_exists'
+  | 'reset_password'
+  | 'password_changed'
+  | 'change_email'
+  | 'email_changed'
+  | 'new_device'
+  | 'account_deleted';
+
+type Locale = 'th' | 'en';
+type Data = Record<string, string>;
+
+const TEMPLATES: Record<MailTemplate, Record<Locale, { subject: string; text: (d: Data) => string }>> = {
+  verify_email: {
+    th: { subject: 'ยืนยันอีเมลสำหรับ note_me', text: (d) => `ยินดีต้อนรับสู่ note_me\n\nกดลิงก์นี้เพื่อยืนยันอีเมลและเริ่มใช้งาน (ลิงก์ใช้ได้ 24 ชั่วโมง):\n${d.link}\n\nถ้าคุณไม่ได้สมัคร ไม่ต้องทำอะไร บัญชีที่ไม่ยืนยันจะถูกลบเอง` },
+    en: { subject: 'Confirm your e-mail for note_me', text: (d) => `Welcome to note_me\n\nOpen this link to confirm your e-mail and start (valid for 24 hours):\n${d.link}\n\nIf you did not sign up, ignore this mail; unconfirmed accounts are deleted automatically.` },
+  },
+  account_exists: {
+    th: { subject: 'มีคนพยายามสมัคร note_me ด้วยอีเมลของคุณ', text: (d) => `มีการสมัครสมาชิกด้วยอีเมลนี้ แต่คุณมีบัญชีอยู่แล้ว\n\nถ้าเป็นคุณ เข้าสู่ระบบได้ที่: ${d.login}\nถ้าลืมรหัสผ่าน: ${d.forgot}\n\nถ้าไม่ใช่คุณ ไม่ต้องทำอะไร บัญชีของคุณปลอดภัย` },
+    en: { subject: 'Someone tried to sign up to note_me with your e-mail', text: (d) => `Someone signed up with this e-mail, but you already have an account.\n\nIf it was you, sign in at: ${d.login}\nForgot your password: ${d.forgot}\n\nIf it was not you, no action is needed; your account is safe.` },
+  },
+  reset_password: {
+    th: { subject: 'ตั้งรหัสผ่านใหม่สำหรับ note_me', text: (d) => `กดลิงก์นี้เพื่อตั้งรหัสผ่านใหม่ (ใช้ได้ 1 ชั่วโมง ครั้งเดียว):\n${d.link}\n\nถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้` },
+    en: { subject: 'Reset your note_me password', text: (d) => `Open this link to set a new password (valid once, for 1 hour):\n${d.link}\n\nIf you did not ask for this, ignore this mail; your password is unchanged.` },
+  },
+  password_changed: {
+    th: { subject: 'รหัสผ่าน note_me ของคุณถูกเปลี่ยน', text: () => 'รหัสผ่านบัญชีของคุณเพิ่งถูกเปลี่ยน และอุปกรณ์อื่นถูกออกจากระบบแล้ว\n\nถ้าไม่ใช่คุณ ให้ตั้งรหัสใหม่ทันทีด้วย "ลืมรหัสผ่าน"' },
+    en: { subject: 'Your note_me password was changed', text: () => 'The password of your account was just changed and other devices were signed out.\n\nIf this was not you, reset it now with "Forgot password".' },
+  },
+  change_email: {
+    th: { subject: 'ยืนยันอีเมลใหม่สำหรับ note_me', text: (d) => `กดลิงก์นี้เพื่อใช้อีเมลนี้กับบัญชี note_me ของคุณ (ใช้ได้ 24 ชั่วโมง):\n${d.link}` },
+    en: { subject: 'Confirm your new e-mail for note_me', text: (d) => `Open this link to use this e-mail for your note_me account (valid for 24 hours):\n${d.link}` },
+  },
+  email_changed: {
+    th: { subject: 'อีเมลของบัญชี note_me ถูกเปลี่ยน', text: (d) => `อีเมลของบัญชีคุณถูกเปลี่ยนเป็น ${d.new_email}\n\nถ้าไม่ใช่คุณ กรุณาติดต่อผู้ดูแลระบบทันที` },
+    en: { subject: 'The e-mail of your note_me account was changed', text: (d) => `The e-mail of your account was changed to ${d.new_email}.\n\nIf this was not you, contact the administrator right away.` },
+  },
+  new_device: {
+    th: { subject: 'มีการเข้าสู่ระบบ note_me จากอุปกรณ์ใหม่', text: (d) => `มีการเข้าสู่ระบบบัญชีของคุณจาก: ${d.device}\nเวลา: ${d.time}\n\nถ้าไม่ใช่คุณ ให้เปลี่ยนรหัสผ่านและเตะอุปกรณ์นั้นออกในหน้าตั้งค่า` },
+    en: { subject: 'New sign-in to note_me', text: (d) => `Your account was signed in from: ${d.device}\nTime: ${d.time}\n\nIf this was not you, change your password and sign that device out in Settings.` },
+  },
+  account_deleted: {
+    th: { subject: 'บัญชี note_me ของคุณถูกลบแล้ว', text: () => 'บัญชีและข้อมูลทั้งหมดของคุณถูกลบแล้ว ข้อมูลในไฟล์สำรองของระบบจะหมดไปตามรอบการเก็บ (ไม่เกิน 8 สัปดาห์)' },
+    en: { subject: 'Your note_me account was deleted', text: () => 'Your account and all its data were deleted. Copies in system backups expire with the backup cycle (at most 8 weeks).' },
+  },
+};
+
+export interface SentMail {
+  to: string;
+  subject: string;
+  text: string;
+  template: MailTemplate;
+  data: Data;
+}
+
+export type Transport = (mail: SentMail) => Promise<void>;
+
+/** Builds the transport from MAIL_TRANSPORT: smtp(s)://… or "log". */
+export function createTransport(spec: string, from: string, log: (msg: string) => void): Transport {
+  if (spec.startsWith('smtp://') || spec.startsWith('smtps://')) {
+    const t = nodemailer.createTransport(spec);
+    return async (m) => {
+      await t.sendMail({ from, to: m.to, subject: m.subject, text: m.text });
+    };
+  }
+  // Development: the mail (with its link) appears in the server log.
+  return async (m) => log(`[mail] to=${m.to} subject="${m.subject}"\n${m.text}`);
+}
+
+const MAX_ATTEMPTS = 8;
+
+export function createMailer(db: DB, transport: Transport) {
+  return {
+    enqueue(to: string, template: MailTemplate, locale: string, data: Data = {}): void {
+      const now = nowIso();
+      db.prepare('INSERT INTO mail_outbox (to_addr, template, locale, data, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+        to, template, locale === 'en' ? 'en' : 'th', JSON.stringify(data), now, now,
+      );
+    },
+
+    render(template: MailTemplate, locale: string, data: Data): { subject: string; text: string } {
+      const t = TEMPLATES[template][locale === 'en' ? 'en' : 'th'];
+      return { subject: t.subject, text: t.text(data) };
+    },
+
+    /** Scheduled: sends what is due; failures are retried later. */
+    async flush(now = new Date()): Promise<string> {
+      const due = db
+        .prepare('SELECT * FROM mail_outbox WHERE sent_at IS NULL AND attempts < ? AND next_attempt_at <= ? ORDER BY id LIMIT 50')
+        .all(MAX_ATTEMPTS, now.toISOString()) as Row[];
+      let sent = 0;
+      let failed = 0;
+      for (const r of due) {
+        const data = JSON.parse(String(r.data)) as Data;
+        const { subject, text } = this.render(r.template as MailTemplate, String(r.locale), data);
+        try {
+          await transport({ to: String(r.to_addr), subject, text, template: r.template as MailTemplate, data });
+          // Links carry secrets: once sent, the stored copy of the data is dropped.
+          db.prepare("UPDATE mail_outbox SET sent_at = ?, data = '{}', last_error = NULL WHERE id = ?").run(nowIso(), r.id);
+          sent++;
+        } catch (err) {
+          const attempts = Number(r.attempts) + 1;
+          const next = new Date(now.getTime() + Math.min(60_000 * 2 ** attempts, 6 * 3600_000)).toISOString();
+          db.prepare('UPDATE mail_outbox SET attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?').run(
+            attempts, next, String(err instanceof Error ? err.message : err).slice(0, 500), r.id,
+          );
+          failed++;
+        }
+      }
+      // Sent mail older than 30 days is removed.
+      db.prepare('DELETE FROM mail_outbox WHERE sent_at IS NOT NULL AND sent_at < ?').run(new Date(now.getTime() - 30 * 86_400_000).toISOString());
+      return `sent=${sent} failed=${failed}`;
+    },
+  };
+}
+
+export type Mailer = ReturnType<typeof createMailer>;

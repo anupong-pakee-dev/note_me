@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useTranslation } from 'react-i18next';
+import { db } from '../lib/db.ts';
+import { restoreNote, setKind, updateNote } from '../lib/repo.ts';
+import { closeNote } from '../lib/route.ts';
+import { formatDateTime } from '../lib/dates.ts';
+import { TodoList } from './TodoList.tsx';
+import { deleteWithUndo } from './NoteCard.tsx';
+
+const SAVE_DELAY = 400;
+
+// Auto-saves while typing (FR-1.2). Writes go to the local DB, so "saved"
+// is true immediately; syncing happens separately.
+export function NoteEditor({ id }: { id: string }) {
+  const { t, i18n } = useTranslation();
+  const note = useLiveQuery(async () => (await db.notes.get(id)) ?? null, [id]);
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [saving, setSaving] = useState(false);
+  const dirty = useRef(false);
+  const latest = useRef({ title: '', body: '' });
+  const timer = useRef<number | undefined>(undefined);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const loaded = useRef(false);
+
+  // Take values from the DB unless the user has unsaved typing.
+  useEffect(() => {
+    if (!note || dirty.current) return;
+    setTitle(note.title);
+    setBody(note.body);
+    latest.current = { title: note.title, body: note.body };
+    if (!loaded.current) {
+      loaded.current = true;
+      window.setTimeout(() => {
+        if (note.kind === 'note') {
+          const el = note.title || note.body ? bodyRef.current : titleRef.current;
+          el?.focus({ preventScroll: true });
+          if (el === bodyRef.current && el) el.setSelectionRange(el.value.length, el.value.length);
+        } else titleRef.current?.focus({ preventScroll: true });
+      }, 0);
+    }
+  }, [note]);
+
+  // The note was purged (e.g. on another device): leave the editor.
+  useEffect(() => {
+    if (note === null) closeNote();
+  }, [note]);
+
+  const flush = async () => {
+    window.clearTimeout(timer.current);
+    if (!dirty.current) return;
+    const values = { ...latest.current };
+    await updateNote(id, values);
+    if (latest.current.title === values.title && latest.current.body === values.body) dirty.current = false;
+    setSaving(false);
+  };
+
+  useEffect(() => () => void flush(), []); // save on close
+
+  const change = (patch: Partial<{ title: string; body: string }>) => {
+    latest.current = { ...latest.current, ...patch };
+    dirty.current = true;
+    setSaving(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => void flush(), SAVE_DELAY);
+  };
+
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [body, note?.kind]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        void flush().then(closeNote);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  if (!note) return null;
+
+  const close = () => void flush().then(closeNote);
+
+  return (
+    <div className="overlay-bg" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <section className="editor" role="dialog" aria-modal="true" aria-label={note.title || t('note.untitled')}>
+        <header className="editor-head">
+          <button type="button" className="icon-btn" onClick={close} aria-label={t('note.close')}>
+            ←
+          </button>
+          <span className="muted small save-state" aria-live="polite">
+            {saving ? t('note.saving') : t('note.saved')}
+          </span>
+          <div className="editor-actions">
+            <button
+              type="button"
+              className="btn"
+              onClick={async () => {
+                await flush();
+                await setKind(id, note.kind === 'note' ? 'todo' : 'note');
+              }}
+            >
+              {note.kind === 'note' ? `☑ ${t('note.toTodo')}` : `¶ ${t('note.toNote')}`}
+            </button>
+            <button
+              type="button"
+              className="btn danger-text"
+              onClick={async () => {
+                await flush();
+                deleteWithUndo(id);
+                closeNote();
+              }}
+            >
+              {t('note.delete')}
+            </button>
+          </div>
+        </header>
+
+        {note.deleted_at && (
+          <div className="banner">
+            {t('note.inTrashBanner')}
+            <button type="button" className="btn small" onClick={() => void restoreNote(id)}>
+              {t('trash.restore')}
+            </button>
+          </div>
+        )}
+
+        <div className="editor-body">
+          <input
+            ref={titleRef}
+            className="title-input"
+            value={title}
+            placeholder={t('note.titlePlaceholder')}
+            aria-label={t('note.titlePlaceholder')}
+            maxLength={1000}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              change({ title: e.target.value });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                bodyRef.current?.focus();
+              }
+            }}
+          />
+          {note.kind === 'note' ? (
+            <textarea
+              ref={bodyRef}
+              className="body-input"
+              value={body}
+              placeholder={t('note.bodyPlaceholder')}
+              aria-label={t('note.bodyPlaceholder')}
+              onChange={(e) => {
+                setBody(e.target.value);
+                change({ body: e.target.value });
+              }}
+            />
+          ) : (
+            <TodoList noteId={id} />
+          )}
+        </div>
+
+        <footer className="editor-foot muted small">
+          {t('note.updated', { date: formatDateTime(note.updated_at, i18n.language) })} · {t('note.created', { date: formatDateTime(note.created_at, i18n.language) })}
+        </footer>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,274 @@
+{
+  "app": {
+    "name": "note_me"
+  },
+  "lang": {
+    "th": "ไทย",
+    "en": "English",
+    "label": "Language"
+  },
+  "login": {
+    "title": "Sign in",
+    "subtitle": "Your private notes",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "rateLimited": "Too many attempts. Try again in {{seconds}} seconds",
+    "offline": "Can't reach the server. Check your connection and try again",
+    "email": "E-mail",
+    "forgot": "Forgot password?",
+    "noAccount": "No account yet?",
+    "toRegister": "Sign up",
+    "notVerified": "Your e-mail is not confirmed yet. Check your inbox.",
+    "resend": "Send the confirmation link again"
+  },
+  "capture": {
+    "label": "Quick capture",
+    "placeholder": "Quick note… press Enter to save",
+    "saved": "Captured · in your Inbox",
+    "hint": "Shift+Enter for a new line · shortcut {{shortcut}}"
+  },
+  "search": {
+    "label": "Search",
+    "placeholder": "Search notes",
+    "includeTrash": "Include trash",
+    "results": "{{count}} results",
+    "empty": "No notes match “{{query}}”",
+    "clear": "Clear search",
+    "inTrash": "In trash"
+  },
+  "tabs": {
+    "inbox": "Inbox",
+    "all": "All",
+    "trash": "Trash",
+    "label": "View"
+  },
+  "sync": {
+    "synced": "Synced",
+    "syncing": "Syncing…",
+    "offline": "Offline",
+    "pending": "{{count}} waiting to sync",
+    "error": "Sync failed · tap to retry",
+    "lastSynced": "Last synced {{date}}"
+  },
+  "note": {
+    "untitled": "Untitled",
+    "titlePlaceholder": "Title",
+    "bodyPlaceholder": "Write something…",
+    "toTodo": "Make to-do list",
+    "toNote": "Make plain note",
+    "delete": "Delete",
+    "saved": "Saved",
+    "saving": "Saving…",
+    "close": "Close",
+    "updated": "Edited {{date}}",
+    "created": "Created {{date}}",
+    "new": "New note",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveToAll": "Move to All",
+    "menu": "Note options",
+    "open": "Open",
+    "deleted": "Moved to trash",
+    "inTrashBanner": "This note is in the trash",
+    "empty": "(empty)",
+    "dragHint": "Drag to reorder, or press Space and use the arrow keys"
+  },
+  "todo": {
+    "addItem": "Add item",
+    "itemPlaceholder": "Item",
+    "deleteItem": "Delete item",
+    "itemDeleted": "Item deleted",
+    "drag": "Drag to move",
+    "doneCount": "{{count}} done"
+  },
+  "undo": "Undo",
+  "loadMore": "Show more ({{count}})",
+  "empty": {
+    "inbox": "Inbox is empty — jot anything in the box above and sort it out later",
+    "all": "No notes yet — create one or move some from the Inbox",
+    "trash": "Trash is empty"
+  },
+  "dropToAll": "Drop to move to All",
+  "trash": {
+    "daysLeft_one": "Deleted for good in {{count}} day",
+    "daysLeft_other": "Deleted for good in {{count}} days",
+    "today": "Deleted for good today",
+    "restore": "Restore",
+    "deleteForever": "Delete forever",
+    "emptyAll": "Empty trash",
+    "confirmEmpty": "Permanently delete all {{count}} notes in the trash? This can't be undone",
+    "confirmDelete": "Permanently delete this note? This can't be undone",
+    "restored": "Restored"
+  },
+  "fab": "Quick capture",
+  "settings": {
+    "title": "Settings",
+    "open": "Settings",
+    "back": "Back",
+    "language": "Language",
+    "shortcut": "Quick capture shortcut (desktop)",
+    "shortcutHint": "Click here and press the keys you want",
+    "shortcutReset": "Default",
+    "password": "Change password",
+    "currentPassword": "Current password",
+    "newPassword": "New password (at least 10 characters)",
+    "confirmPassword": "Confirm new password",
+    "passwordMismatch": "The new passwords don't match",
+    "passwordChanged": "Password changed. Other devices were signed out",
+    "changePassword": "Change password",
+    "devices": "Signed-in devices",
+    "thisDevice": "This device",
+    "lastUsed": "Last used {{date}}",
+    "signOutDevice": "Sign out",
+    "signOutOthers": "Sign out all other devices",
+    "data": "Export / import",
+    "exportJson": "Export JSON (re-importable)",
+    "exportMarkdown": "Export Markdown (zip)",
+    "import": "Import JSON file",
+    "importHint": "Adds to this account without overwriting; notes that already exist are skipped",
+    "importResult": "Added {{added}} notes · skipped {{skipped}} that already exist",
+    "storage": "Data on this device",
+    "storagePersisted": "The browser won't clear data on this device by itself",
+    "storageNotPersisted": "The browser may clear local data if unused for a long time. Install the app to your home screen (your data is still on the server)",
+    "resync": "Re-download everything from the server",
+    "logout": "Sign out",
+    "clearLocal": "Also clear data stored on this device (for devices that aren't yours)",
+    "unsyncedWarning": "{{count}} changes haven't synced yet and will be lost if you clear this device now",
+    "needsOnline": "You need to be online for this section",
+    "saved": "Saved",
+    "account": "Account",
+    "email": "E-mail",
+    "displayName": "Display name",
+    "saveName": "Save name",
+    "changeEmail": "Change e-mail",
+    "newEmail": "New e-mail",
+    "passwordToConfirm": "Current password (to confirm)",
+    "changeEmailSent": "A confirmation link was sent to the new address. The e-mail changes once it is opened (if that address can be used).",
+    "deleteAccount": "Delete account",
+    "deleteWarning": "Deletes your account and all its data for good (notes, items, devices). This cannot be undone; export your data first.",
+    "deleteConfirm": "Type your password to confirm",
+    "deleteButton": "Delete my account for good",
+    "deleted": "Account deleted",
+    "legal": "Terms and privacy policy"
+  },
+  "errors": {
+    "AUTH_INVALID_CREDENTIALS": "Incorrect e-mail or password",
+    "PASSWORD_WEAK": "Password is not strong enough",
+    "PASSWORD_WRONG_CURRENT": "Current password is incorrect",
+    "IMPORT_INVALID": "This isn't a note_me export file",
+    "PAYLOAD_TOO_LARGE": "The file is too large",
+    "network": "Can't reach the server",
+    "generic": "Something went wrong, please try again",
+    "VALIDATION_FAILED": "Invalid data",
+    "EMAIL_NOT_VERIFIED": "Please confirm your e-mail first",
+    "ACCOUNT_SUSPENDED": "This account is suspended; contact the administrator",
+    "REGISTRATION_CLOSED": "Sign-up is closed",
+    "INVITE_INVALID": "Invalid or expired invite code",
+    "CAPTCHA_FAILED": "Bot check failed, please try again",
+    "TOKEN_INVALID": "This link is invalid, expired or already used",
+    "QUOTA_EXCEEDED": "Your account has reached its storage limit",
+    "AUTH_RATE_LIMITED": "Too many requests, try again in {{seconds}} seconds"
+  },
+  "auth": {
+    "register": {
+      "title": "Sign up",
+      "displayName": "Display name (optional)",
+      "password": "Password (at least 10 characters)",
+      "confirm": "Confirm password",
+      "invite": "Invite code",
+      "terms": "I accept the <0>terms of use and privacy policy</0>",
+      "submit": "Sign up",
+      "submitting": "Signing up…",
+      "haveAccount": "Have an account?",
+      "toLogin": "Sign in",
+      "closed": "Sign-up is closed right now",
+      "mismatch": "The two passwords differ",
+      "hint": "A long, easy-to-remember sentence works; no symbols needed"
+    },
+    "strength": {
+      "label": "Password strength",
+      "too_short": "Too short",
+      "weak": "Fair",
+      "good": "Good",
+      "strong": "Strong"
+    },
+    "checkEmail": {
+      "title": "Check your e-mail",
+      "body": "We sent a confirmation link to {{email}}. Open it to start (valid for 24 hours).",
+      "spam": "No mail? Look in your spam folder or ask for a new link.",
+      "resend": "Send a new link",
+      "resent": "New link sent"
+    },
+    "verify": {
+      "title": "Confirm e-mail",
+      "body": "Press the button to confirm your e-mail and sign in.",
+      "submit": "Confirm e-mail",
+      "expired": "Ask for a new link from the sign-in page."
+    },
+    "forgot": {
+      "title": "Forgot password",
+      "body": "Enter the e-mail of your account and we will send a link to set a new password.",
+      "submit": "Send link",
+      "sent": "If an account uses this e-mail, a link is on its way (valid for 1 hour)."
+    },
+    "reset": {
+      "title": "Set a new password",
+      "submit": "Set new password",
+      "done": "New password set and every device signed out. Sign in with the new password."
+    },
+    "back": "Back to sign in",
+    "noToken": "This link is incomplete. Open the link from the e-mail again."
+  },
+  "legal": {
+    "title": "Terms of use and privacy policy",
+    "sections": [
+      [
+        "What this service is",
+        "note_me is a private place for notes and to-do lists. Each account's data belongs to its owner and other users cannot see it."
+      ],
+      [
+        "What we store",
+        "Your e-mail, display name (if given), your password as a one-way hash, the notes and items you create, the devices you sign in from (browser/OS name), and security events such as sign-ins (never passwords or note content)."
+      ],
+      [
+        "Why",
+        "To run the service, sync your devices, send necessary e-mails (confirmation, password reset, security alerts) and prevent abuse. We do not sell or share your data."
+      ],
+      [
+        "Your rights (PDPA)",
+        "Export all your data in Settings, change your e-mail and name, and delete your account with all its data yourself. Copies in system backups expire with the backup cycle, at most 8 weeks."
+      ],
+      [
+        "Retention",
+        "Accounts not confirmed within 7 days are deleted. Trashed notes are deleted after 30 days. Security logs are kept up to 1 year."
+      ],
+      [
+        "Not allowed",
+        "Using the service for illegal purposes, attacking it, or creating accounts in bulk. The administrator may suspend accounts that do."
+      ],
+      [
+        "Contact",
+        "For questions about personal data, contact the administrator of this server."
+      ]
+    ],
+    "back": "Back"
+  },
+  "passwordProblems": {
+    "too_short": "Too short (at least 10 characters)",
+    "too_long": "Too long",
+    "too_common": "A commonly used password that is easy to guess",
+    "too_repetitive": "Too many repeated characters",
+    "too_predictable": "A predictable sequence",
+    "contains_email": "Must not contain your e-mail"
+  },
+  "fieldErrors": {
+    "invalid": "Invalid format",
+    "required": "Required",
+    "same": "That is your current e-mail",
+    "wrong": "Incorrect"
+  },
+  "account": {
+    "signedInAs": "Signed in as {{name}}"
+  }
+}

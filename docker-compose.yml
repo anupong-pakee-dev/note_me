@@ -1,0 +1,32 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      DB_PATH: /data/notes.db
+      BACKUP_DIR: /data/backups
+      TRUST_PROXY: "true"
+    volumes:
+      - ./data:/data
+    expose:
+      - "3000"
+
+  # HTTPS อัตโนมัติ (Let's Encrypt) — แก้โดเมนใน Caddyfile
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:
+  caddy_config:

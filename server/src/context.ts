@@ -1,0 +1,64 @@
+import type { Config } from './config.ts';
+import type { DB } from './db/index.ts';
+import { EventBus } from './core/events.ts';
+import { Scheduler, dailyAt, every } from './core/scheduler.ts';
+import { createMailer, createTransport, type Mailer, type Transport } from './core/mailer.ts';
+import { createAuthService, type AuthService } from './modules/auth/service.ts';
+import { createRateLimiter, type RateLimiter } from './modules/auth/rateLimit.ts';
+import { createNotesService, type NotesService } from './modules/notes/service.ts';
+import { createSearchService, type SearchService } from './modules/search/service.ts';
+import { createDataService, type DataService } from './modules/data/exportImport.ts';
+import { runBackup } from './modules/data/backup.ts';
+
+export interface AppContext {
+  config: Config;
+  db: DB;
+  events: EventBus;
+  scheduler: Scheduler;
+  mailer: Mailer;
+  auth: AuthService;
+  rateLimiter: RateLimiter;
+  notes: NotesService;
+  search: SearchService | null;
+  data: DataService;
+}
+
+/** Builds every module. Modules talk through service interfaces and events only. */
+export function createContext(
+  config: Config,
+  db: DB,
+  log: (msg: string, err?: unknown) => void = () => {},
+  opts: { transport?: Transport } = {},
+): AppContext {
+  const events = new EventBus();
+  const scheduler = new Scheduler(db, log);
+  const transport = opts.transport ?? createTransport(config.mail.transport, config.mail.from, (m) => log(m));
+  const baseMailer = createMailer(db, transport);
+  // Mail goes out right after the request, without the request waiting for it.
+  const mailer: Mailer = {
+    ...baseMailer,
+    enqueue(...args) {
+      baseMailer.enqueue(...args);
+      if (config.jobsEnabled) setImmediate(() => void scheduler.runNow('send-mail'));
+    },
+  };
+  const auth = createAuthService(db, mailer, {
+    sessionDays: config.sessionDays,
+    appUrl: config.appUrl,
+    registrationMode: config.registrationMode,
+    unverifiedDays: config.unverifiedDays,
+  });
+  const notes = createNotesService(db, events, { locale: (uid) => auth.locale(uid), trashDays: config.trashDays, quota: config.quota });
+  const search = config.features.search !== false ? createSearchService(db, events) : null;
+  search?.ensureIndex();
+  const data = createDataService(db, events, { quota: config.quota });
+
+  scheduler.add({ name: 'send-mail', isDue: every(60_000), run: () => mailer.flush() });
+  scheduler.add({ name: 'purge-trash', isDue: every(60 * 60_000), run: () => notes.purgeExpired() });
+  scheduler.add({ name: 'cleanup-accounts', isDue: every(6 * 60 * 60_000), run: () => auth.cleanup() });
+  if (config.features.backup !== false) {
+    scheduler.add({ name: 'backup', isDue: dailyAt(config.backup.hourUtc), run: () => runBackup(db, config.backup) });
+  }
+
+  return { config, db, events, scheduler, mailer, auth, rateLimiter: createRateLimiter(db), notes, search, data };
+}
