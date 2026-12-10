@@ -1,0 +1,94 @@
+import path from 'node:path';
+
+const ROOT = path.resolve(import.meta.dirname, '../..');
+
+export interface Config {
+  port: number;
+  host: string;
+  dbPath: string;
+  webDist: string;
+  cookieSecure: boolean;
+  trustProxy: boolean;
+  sessionDays: number;
+  trashDays: number;
+  jobsEnabled: boolean;
+  /** Public address of the app, used in links inside e-mails. */
+  appUrl: string;
+  /** open: anyone may sign up · invite: needs an invite code · closed: no sign-up (FR-5.2). */
+  registrationMode: 'open' | 'invite' | 'closed';
+  /** Days an unverified account is kept before it is deleted. */
+  unverifiedDays: number;
+  mail: {
+    /** smtp://user:pass@host:587 · "log" prints mails to the server log (development only). */
+    transport: string;
+    from: string;
+  };
+  quota: { notes: number; bytes: number };
+  /** Cloudflare Turnstile secret; when set (and feature "captcha" is on) sign-up needs a token. */
+  turnstileSecret: string | undefined;
+  turnstileSiteKey: string | undefined;
+  backup: {
+    dir: string;
+    command: string | undefined;
+    encryptionKey: string | undefined;
+    hourUtc: number;
+    keepDaily: number;
+    keepWeekly: number;
+  };
+  /** Feature flags: FEATURES=-search disables the search module, +x enables x. */
+  features: Record<string, boolean>;
+}
+
+const DEFAULT_FEATURES: Record<string, boolean> = {
+  search: true,
+  data: true,
+  backup: true,
+  captcha: true,
+};
+
+function resolvePath(p: string): string {
+  return path.isAbsolute(p) ? p : path.resolve(ROOT, p);
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const features = { ...DEFAULT_FEATURES };
+  for (const raw of (env.FEATURES ?? '').split(',')) {
+    const f = raw.trim();
+    if (!f) continue;
+    if (f.startsWith('-')) features[f.slice(1)] = false;
+    else features[f.replace(/^\+/, '')] = true;
+  }
+  return {
+    port: Number(env.PORT ?? 3000),
+    host: env.HOST ?? '127.0.0.1',
+    dbPath: resolvePath(env.DB_PATH ?? 'data/notes.db'),
+    webDist: resolvePath(env.WEB_DIST ?? 'web/dist'),
+    cookieSecure: env.COOKIE_SECURE !== 'false',
+    trustProxy: env.TRUST_PROXY === 'true',
+    sessionDays: Number(env.SESSION_DAYS ?? 90),
+    trashDays: Number(env.TRASH_DAYS ?? 30),
+    jobsEnabled: env.JOBS !== 'off',
+    appUrl: (env.APP_URL ?? 'http://localhost:3000').replace(/\/+$/, ''),
+    registrationMode: env.REGISTRATION_MODE === 'invite' || env.REGISTRATION_MODE === 'closed' ? env.REGISTRATION_MODE : 'open',
+    unverifiedDays: Number(env.UNVERIFIED_DAYS ?? 7),
+    mail: {
+      transport: env.MAIL_TRANSPORT ?? 'log',
+      from: env.MAIL_FROM ?? 'note_me <no-reply@localhost>',
+    },
+    quota: {
+      notes: Number(env.QUOTA_NOTES ?? 20_000),
+      bytes: Number(env.QUOTA_MB ?? 200) * 1024 * 1024,
+    },
+    turnstileSecret: env.TURNSTILE_SECRET || undefined,
+    turnstileSiteKey: env.TURNSTILE_SITE_KEY || undefined,
+    backup: {
+      dir: resolvePath(env.BACKUP_DIR ?? 'data/backups'),
+      command: env.BACKUP_COMMAND || undefined,
+      encryptionKey: env.BACKUP_ENCRYPTION_KEY || undefined,
+      hourUtc: Number(env.BACKUP_HOUR_UTC ?? 20),
+      keepDaily: 14,
+      keepWeekly: 8,
+    },
+    features,
+  };
+}

@@ -1,0 +1,5 @@
+# เปลี่ยนเป็นโดเมนของคุณ Caddy จะออกใบรับรอง HTTPS ให้อัตโนมัติ
+notes.example.com {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
