@@ -114,7 +114,7 @@ export function NoteBoard({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
           </TabButton>
         </nav>
         {tab === 'active' && (
-          <button type="button" className="btn" onClick={async () => openNote(await createNote())}>
+          <button type="button" className="btn primary" onClick={async () => openNote(await createNote())}>
             + {t('note.new')}
           </button>
         )}
