@@ -48,6 +48,10 @@ export interface SsoClient {
   clientName: string;
   /** Exact callback addresses the app may be sent back to. */
   redirectUris: string[];
+  /** The app's home page, for the app switcher: SSO_CLIENT_URL, or the origin of the first callback address. */
+  clientUrl: string;
+  /** Where this server reaches the app's API (entries attached to notes): SSO_CLIENT_API_URL, or the origin of clientUrl. */
+  clientApiUrl: string;
 }
 
 function loadSso(env: NodeJS.ProcessEnv): SsoClient | null {
@@ -58,7 +62,9 @@ function loadSso(env: NodeJS.ProcessEnv): SsoClient | null {
   const redirectUris = (env.SSO_REDIRECT_URIS ?? '').split(',').map((u) => u.trim()).filter(Boolean);
   if (!redirectUris.length) throw new Error('SSO_REDIRECT_URIS is required when SSO_CLIENT_ID is set');
   for (const u of redirectUris) new URL(u); // throws on a malformed address
-  return { clientId, clientSecret, clientName: env.SSO_CLIENT_NAME?.trim() || clientId, redirectUris };
+  const clientUrl = new URL(env.SSO_CLIENT_URL?.trim() || new URL(redirectUris[0]!).origin + '/').toString();
+  const clientApiUrl = new URL(env.SSO_CLIENT_API_URL?.trim() || clientUrl).origin;
+  return { clientId, clientSecret, clientName: env.SSO_CLIENT_NAME?.trim() || clientId, redirectUris, clientUrl, clientApiUrl };
 }
 
 const DEFAULT_FEATURES: Record<string, boolean> = {

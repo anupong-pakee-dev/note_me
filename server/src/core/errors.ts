@@ -25,6 +25,8 @@ const MESSAGES: Record<string, { th: string; en: string }> = {
   SSO_CLIENT_INVALID: { th: 'แอปที่ขอเข้าสู่ระบบไม่ได้ลงทะเบียนไว้', en: 'The app asking to sign in is not registered' },
   SSO_REDIRECT_INVALID: { th: 'ที่อยู่ปลายทางของแอปไม่ถูกต้อง', en: 'The app\'s return address is not allowed' },
   SSO_CODE_INVALID: { th: 'รหัสเข้าสู่ระบบไม่ถูกต้องหรือหมดอายุ', en: 'Invalid or expired sign-in code' },
+  LINKED_APP_UNAVAILABLE: { th: 'ติดต่อแอปที่เชื่อมไว้ไม่ได้ ลองอีกครั้ง', en: "Couldn't reach the linked app, please try again" },
+  LINKED_ACCOUNT_MISSING: { th: 'ยังไม่ได้เปิดแอปที่เชื่อมไว้ด้วยบัญชีนี้ เปิดแอปนั้นสักครั้งก่อน', en: 'Open the linked app once with this account first' },
   INTERNAL: { th: 'เกิดข้อผิดพลาดในระบบ', en: 'Internal error' },
 };
 

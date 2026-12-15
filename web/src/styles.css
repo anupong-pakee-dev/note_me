@@ -119,6 +119,16 @@ mark { background: #ffd3df; color: inherit; border-radius: 3px; padding: 0 1px; 
   font-size: 0.85rem; color: var(--muted);
 }
 @media (max-width: 640px) { .account-chip { display: none; } }
+.app-switch {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 34px; padding: 0 12px 0 5px;
+  border: 1px solid var(--line); border-radius: 999px; color: var(--ink); text-decoration: none; font-size: 0.85rem; white-space: nowrap;
+}
+.app-switch:hover { background: rgb(194 69 106 / 9%); }
+.app-switch-mark {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: #fff; font-weight: 700; font-size: 0.8rem;
+}
+@media (max-width: 640px) { .app-switch { padding: 0 5px; } .app-switch-name { display: none; } }
 
 /* ---------- layout ---------- */
 .app { min-height: 100dvh; }
@@ -327,3 +337,27 @@ mark { background: #ffd3df; color: inherit; border-radius: 3px; padding: 0 1px; 
 @media (max-width: 640px) { .petal:nth-child(n + 11) { display: none; } }
 /* Still a garden, not a show: no falling petals or swaying when reduced motion is asked for. */
 @media (prefers-reduced-motion: reduce) { .sakura-petals { display: none; } }
+
+/* ---------- budget entries attached to a note (linked app) ---------- */
+.budget-panel { margin: 0 20px 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); display: grid; gap: 10px; }
+.budget-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.budget-head h3 { margin: 0; font-size: 0.95rem; display: inline-flex; align-items: center; gap: 6px; }
+.budget-panel p { margin: 0; }
+.budget-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.budget-entry {
+  display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: baseline;
+  padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); text-decoration: none; color: var(--ink); background: #fff;
+}
+.budget-entry:hover { border-color: var(--line-strong); }
+.budget-entry .budget-amount { font-weight: 600; font-variant-numeric: tabular-nums; grid-row: span 2; }
+.budget-entry.income .budget-amount { color: var(--ok); }
+.budget-entry.expense .budget-amount { color: var(--danger); }
+.budget-entry .budget-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.budget-entry .tag { grid-column: 2; justify-self: start; margin-top: 2px; }
+.budget-entries li.deleted .budget-amount, .budget-entries li.deleted .budget-name { text-decoration: line-through; opacity: 0.6; }
+.budget-form { display: grid; gap: 10px; }
+.budget-form .seg { justify-self: start; }
+.budget-form .field input { border: 1px solid var(--line-strong); border-radius: 12px; padding: 8px 12px; background: #fff; min-height: 42px; font: inherit; }
+.budget-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.budget-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 640px) { .budget-panel { margin: 0 12px 12px; } .budget-grid { grid-template-columns: 1fr; } }
