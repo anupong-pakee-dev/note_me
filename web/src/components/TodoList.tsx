@@ -8,6 +8,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { db } from '../lib/db.ts';
 import { addItem, deleteItem, moveItemBetween, toggleItem, undeleteItem, updateItemText } from '../lib/repo.ts';
+import { announceItemChecked, useRecordedItems } from '../lib/budgetLinks.ts';
 import { showToast } from '../lib/toast.ts';
 import { compareItems, type TodoItem } from '../../../shared/model.ts';
 
@@ -106,6 +107,7 @@ interface RowProps {
 
 function ItemRow({ item, focus, sortable, onFocused, onEnter, onRemove }: RowProps) {
   const { t } = useTranslation();
+  const recorded = useRecordedItems(item.note_id);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, disabled: !sortable });
   const [text, setText] = useState(item.text);
   const dirty = useRef(false);
@@ -140,7 +142,16 @@ function ItemRow({ item, focus, sortable, onFocused, onEnter, onRemove }: RowPro
       ) : (
         <span className="handle placeholder" />
       )}
-      <input type="checkbox" checked={item.done} onChange={(e) => void toggleItem(item.id, e.target.checked)} aria-label={text || t('todo.itemPlaceholder')} />
+      <input
+        type="checkbox"
+        checked={item.done}
+        onChange={(e) => {
+          void toggleItem(item.id, e.target.checked);
+          // The budget panel may ask whether to record it; nothing is sent from here.
+          if (e.target.checked) announceItemChecked({ noteId: item.note_id, itemId: item.id, text });
+        }}
+        aria-label={text || t('todo.itemPlaceholder')}
+      />
       <input
         ref={input}
         className="item-text"
@@ -167,6 +178,11 @@ function ItemRow({ item, focus, sortable, onFocused, onEnter, onRemove }: RowPro
           }
         }}
       />
+      {recorded.has(item.id) && (
+        <span className="tag item-recorded" title={t('budget.itemRecorded')}>
+          ฿
+        </span>
+      )}
       <button type="button" className="icon-btn small" onClick={() => onRemove(false)} aria-label={t('todo.deleteItem')}>
         ×
       </button>

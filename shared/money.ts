@@ -13,7 +13,8 @@ export function parseAmount(input: string): number | null {
 }
 
 const NUMBER = String.raw`\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?`;
-const WITH_CURRENCY = new RegExp(String.raw`฿\s*(${NUMBER})|(${NUMBER})\s*(?:บาท|baht|thb|฿)`, 'i');
+const BAHT_FIRST = new RegExp(String.raw`฿\s*(${NUMBER})`);
+const BAHT_AFTER = new RegExp(String.raw`(?<![\d.,])(${NUMBER})\s*(?:บาท|baht|thb)`, 'i');
 const ANY = new RegExp(String.raw`(?<![\d/:.-])(${NUMBER})(?![\d/:.-]*\d)`, 'g');
 
 /**
@@ -21,8 +22,8 @@ const ANY = new RegExp(String.raw`(?<![\d/:.-])(${NUMBER})(?![\d/:.-]*\d)`, 'g')
  * ฿/บาท/baht wins, otherwise the first plain number (dates and times are skipped).
  */
 export function guessAmount(text: string): number | null {
-  const m = WITH_CURRENCY.exec(text);
-  if (m) return parseAmount(m[1] ?? m[2]!);
+  const m = BAHT_FIRST.exec(text) ?? BAHT_AFTER.exec(text);
+  if (m) return parseAmount(m[1]!);
   for (const n of text.matchAll(ANY)) {
     const v = parseAmount(n[1]!);
     if (v !== null) return v;

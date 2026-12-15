@@ -20,4 +20,7 @@ test('the amount a note is about is guessed from its text', () => {
   assert.equal(guessAmount('ซื้อนม 2 กล่อง'), 200);
   assert.equal(guessAmount('ไม่มีตัวเลข'), null);
   assert.equal(guessAmount('2026-12-15'), null);
+  assert.equal(guessAmount('ออม ธ.ค. 2569 · ฿10,000.00'), 1000000);
+  assert.equal(guessAmount('Save Jan 2027 · ฿2,500.00'), 250000);
+  assert.equal(guessAmount('นม 45'), 4500);
 });

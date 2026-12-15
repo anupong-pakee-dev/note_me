@@ -190,7 +190,7 @@ export function NoteEditor({ id }: { id: string }) {
         </div>
 
         {linkedApp && !note.deleted_at && (
-          <BudgetPanel noteId={id} app={linkedApp} title={title} body={note.kind === 'note' ? body : ''} beforeSend={flush} />
+          <BudgetPanel noteId={id} app={linkedApp} title={title} body={note.kind === 'note' ? body : ''} isTodo={note.kind === 'todo'} beforeSend={flush} />
         )}
 
         <footer className="editor-foot muted small">

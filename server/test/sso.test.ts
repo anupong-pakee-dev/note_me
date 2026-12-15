@@ -212,7 +212,7 @@ test('notes show and add budget entries through the budget app, for the owner of
     const noteId = uuid();
     await api('POST', '/notes', { id: noteId, title: 'Taxi', body: '120 baht' });
 
-    const list = await api('GET', `/linked/entries?note_id=${noteId}`);
+    const list = await api('GET', `/linked?note_id=${noteId}`);
     assert.equal(list.status, 200);
     assert.equal(list.body.entries[0].amount, 12000);
     assert.deepEqual(budget.calls[0], {
@@ -229,19 +229,19 @@ test('notes show and add budget entries through the budget app, for the owner of
     // Someone else's note behaves as missing, and the budget app is never asked.
     const { api: other } = await newUser(env, 'other@example.com');
     const before = budget.calls.length;
-    assert.equal((await other('GET', `/linked/entries?note_id=${noteId}`)).status, 404);
+    assert.equal((await other('GET', `/linked?note_id=${noteId}`)).status, 404);
     assert.equal((await other('POST', '/linked/entries', { note_id: noteId, type: 'expense', name: 'x', amount: 1 })).status, 404);
     assert.equal(budget.calls.length, before);
 
     // How the budget app's answers come back.
     budget.setReply(() => ({ status: 404, body: { error: { code: 'PARTNER_USER_UNKNOWN' } } }));
-    assert.equal((await api('GET', `/linked/entries?note_id=${noteId}`)).body.error.code, 'LINKED_ACCOUNT_MISSING');
+    assert.equal((await api('GET', `/linked?note_id=${noteId}`)).body.error.code, 'LINKED_ACCOUNT_MISSING');
     budget.setReply(() => ({ status: 400, body: { error: { code: 'VALIDATION_FAILED', fields: { amount: { code: 'FIELD_AMOUNT_RANGE' } } } } }));
     const bad = await api('POST', '/linked/entries', { note_id: noteId, type: 'expense', name: 'x', amount: 0 });
     assert.equal(bad.status, 400);
     assert.deepEqual(bad.body.error.fields, { amount: 'FIELD_AMOUNT_RANGE' });
     budget.setReply(() => ({ status: 0, body: null }));
-    const down = await api('GET', `/linked/entries?note_id=${noteId}`);
+    const down = await api('GET', `/linked?note_id=${noteId}`);
     assert.equal(down.status, 502);
     assert.equal(down.body.error.code, 'LINKED_APP_UNAVAILABLE');
   } finally {
@@ -253,7 +253,72 @@ test('without a linked app there is nothing to link', async () => {
   const env = await setup();
   try {
     const api = await login(env.app);
-    assert.equal((await api('GET', `/linked/entries?note_id=${uuid()}`)).status, 404);
+    assert.equal((await api('GET', `/linked?note_id=${uuid()}`)).status, 404);
+  } finally {
+    await env.close();
+  }
+});
+
+test('the app can make a to-do list, with its items in order', async () => {
+  const env = await setup({ env: SSO_ENV });
+  try {
+    const api = await login(env.app);
+    const { session_id } = await signInClient(env, api);
+    const r = await anon(env.app, 'POST', '/sso/notes', {
+      client_id: CLIENT_ID, client_secret: SECRET, session_id, title: 'Savings: Laptop', body: 'ignored', kind: 'todo',
+      items: ['Save Dec 2026 · ฿8,333.34', 'Save Jan 2027 · ฿8,333.34', 'Save Feb 2027 · ฿8,333.32'],
+    });
+    assert.equal(r.status, 201);
+    const note = (await api('GET', `/notes/${r.body.note_id}`)).body;
+    assert.equal(note.kind, 'todo');
+    assert.equal(note.body, '');
+    assert.deepEqual(note.items.map((i: { text: string }) => i.text), ['Save Dec 2026 · ฿8,333.34', 'Save Jan 2027 · ฿8,333.34', 'Save Feb 2027 · ฿8,333.32']);
+    const tooMany = await anon(env.app, 'POST', '/sso/notes', { client_id: CLIENT_ID, client_secret: SECRET, session_id, title: 'x', kind: 'todo', items: Array(121).fill('a') });
+    assert.equal(tooMany.status, 400);
+  } finally {
+    await env.close();
+  }
+});
+
+test('deposits and entries can come from a to-do item of the person’s own note only', async () => {
+  const budget = fakeBudget();
+  budget.setReply((url, body) =>
+    url.endsWith('/savings/goals')
+      ? { status: 200, body: { goals: [{ id: 'g1', name: 'Laptop', targetAmount: 1, saved: 0, targetMonth: null, noteId: null }] } }
+      : url.endsWith('/by-notes')
+        ? { status: 200, body: { entries: [], deposits: [{ id: 'd1', goalId: 'g1', goalName: 'Laptop', amount: 100, noteId: body.note_ids[0], noteItemIds: ['x'], deleted: false }], goals: [] } }
+        : { status: 201, body: { ok: true, sent: body } },
+  );
+  const env = await setup({ env: SSO_ENV, fetch: budget.fetch });
+  try {
+    const api = await login(env.app);
+    const noteId = uuid();
+    const itemId = uuid();
+    const otherNote = uuid();
+    const otherItem = uuid();
+    await api('POST', '/notes', { id: noteId, kind: 'todo', title: 'Shopping' });
+    await api('POST', `/notes/${noteId}/items`, { id: itemId, text: 'Milk 45' });
+    await api('POST', '/notes', { id: otherNote, kind: 'todo', title: 'Other' });
+    await api('POST', `/notes/${otherNote}/items`, { id: otherItem, text: 'x' });
+
+    const links = (await api('GET', `/linked?note_id=${noteId}`)).body;
+    assert.equal(links.deposits[0].goalName, 'Laptop');
+    assert.deepEqual(links.entries, []);
+    assert.deepEqual((await api('GET', '/linked/goals')).body.goals.map((g: { id: string }) => g.id), ['g1']);
+
+    const dep = await api('POST', '/linked/deposits', { note_id: noteId, item_ids: [itemId], goal_id: 'g1', amount: 4500, occurred_on: '2026-12-15' });
+    assert.equal(dep.status, 201);
+    assert.deepEqual(budget.calls.at(-1)!.body, { subject: env.userId, note_id: noteId, note_item_ids: [itemId], goal_id: 'g1', amount: 4500, occurred_on: '2026-12-15' });
+    assert.ok(budget.calls.at(-1)!.url.endsWith('/api/v1/partner/savings/deposits'));
+
+    await api('POST', '/linked/entries', { note_id: noteId, item_ids: [itemId, itemId], type: 'expense', name: 'Milk', amount: 4500 });
+    assert.deepEqual(budget.calls.at(-1)!.body.note_item_ids, [itemId]);
+
+    // An item of a different note is refused here, before the budget app is asked.
+    const before = budget.calls.length;
+    const wrong = await api('POST', '/linked/entries', { note_id: noteId, item_ids: [itemId, otherItem], type: 'expense', name: 'x', amount: 1 });
+    assert.equal(wrong.status, 404);
+    assert.equal(budget.calls.length, before);
   } finally {
     await env.close();
   }
