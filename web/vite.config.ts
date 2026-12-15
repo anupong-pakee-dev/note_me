@@ -1,14 +1,20 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 
-// The API port comes from ../.env (PORT), so note_me can run beside beginning_me (which uses 3000 / 5173).
-try {
-  process.loadEnvFile(new URL('../.env', import.meta.url));
-} catch {
-  // no .env: defaults below
+// The API port is PORT in ../.env (the file the API server reads), so note_me can run beside
+// beginning_me (which uses 3000 / 5173). Read from the file, not process.env: a PORT already
+// set in the shell or by a launcher belongs to this dev server, not to the API.
+function apiPortFromEnvFile(): string {
+  try {
+    return parseEnv(readFileSync(new URL('../.env', import.meta.url), 'utf8')).PORT ?? '3000';
+  } catch {
+    return '3000'; // no .env
+  }
 }
-const apiPort = process.env.PORT ?? '3000';
+const apiPort = process.env.NOTE_ME_API_PORT ?? apiPortFromEnvFile();
 
 export default defineConfig({
   plugins: [
