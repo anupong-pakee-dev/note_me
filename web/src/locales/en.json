@@ -277,5 +277,29 @@
     "retry": "Try again",
     "toNotes": "Go to my notes",
     "loginNotice": "Sign in with your note_me account and you'll be taken back to the app that asked (one account for both apps)"
+  },
+  "appSwitch": {
+    "title": "Go to {{name}} (same account)"
+  },
+  "budget": {
+    "title": "{{name}}",
+    "add": "Add to {{name}}",
+    "income": "Income",
+    "expense": "Expense",
+    "type": "Type",
+    "amount": "Amount (THB)",
+    "date": "Date",
+    "name": "Entry name",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "saved": "Added to {{name}}",
+    "deleted": "Deleted in the budget app",
+    "offline": "Go online to see and add entries in the budget app",
+    "retry": "Retry",
+    "nameRequired": "Enter a name",
+    "amountInvalid": "Enter an amount above 0 with at most 2 decimals",
+    "fieldInvalid": "Invalid value",
+    "notSynced": "This note hasn't finished syncing yet. Try again in a moment."
   }
 }

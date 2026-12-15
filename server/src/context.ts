@@ -10,6 +10,7 @@ import { createSearchService, type SearchService } from './modules/search/servic
 import { createDataService, type DataService } from './modules/data/exportImport.ts';
 import { runBackup } from './modules/data/backup.ts';
 import { createSsoService, type SsoService } from './modules/sso/service.ts';
+import { createLinkedService, type LinkedService } from './modules/linked/service.ts';
 
 export interface AppContext {
   config: Config;
@@ -23,6 +24,8 @@ export interface AppContext {
   search: SearchService | null;
   data: DataService;
   sso: SsoService;
+  /** Budget entries attached to notes (null when no app is linked). */
+  linked: LinkedService | null;
 }
 
 /** Builds every module. Modules talk through service interfaces and events only. */
@@ -30,7 +33,7 @@ export function createContext(
   config: Config,
   db: DB,
   log: (msg: string, err?: unknown) => void = () => {},
-  opts: { transport?: Transport } = {},
+  opts: { transport?: Transport; fetch?: typeof fetch } = {},
 ): AppContext {
   const events = new EventBus();
   const scheduler = new Scheduler(db, log);
@@ -62,5 +65,7 @@ export function createContext(
     scheduler.add({ name: 'backup', isDue: dailyAt(config.backup.hourUtc), run: () => runBackup(db, config.backup) });
   }
 
-  return { config, db, events, scheduler, mailer, auth, rateLimiter: createRateLimiter(db), notes, search, data, sso: createSsoService(db, auth, config.sso) };
+  return { config, db, events, scheduler, mailer, auth, rateLimiter: createRateLimiter(db), notes, search, data, sso: createSsoService(db, auth, config.sso, notes),
+    linked: config.sso ? createLinkedService(config.sso, notes, opts.fetch ?? fetch) : null,
+  };
 }

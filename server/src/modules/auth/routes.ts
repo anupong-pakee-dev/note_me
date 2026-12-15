@@ -77,6 +77,8 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/auth/config', async () => ({
     registration: config.registrationMode,
     captcha_site_key: config.turnstileSecret && config.features.captcha !== false ? (config.turnstileSiteKey ?? null) : null,
+    // The app that signs in with note_me accounts (SSO), for the app switcher.
+    linked_app: config.sso ? { name: config.sso.clientName, url: config.sso.clientUrl } : null,
   }));
 
   app.post('/auth/register', async (req, reply) => {

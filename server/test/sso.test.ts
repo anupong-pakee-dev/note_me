@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { setup, login, anon, type TestEnv } from './helpers.ts';
+import { setup, login, anon, newUser, uuid, type TestEnv } from './helpers.ts';
 
 const CLIENT_ID = 'budget';
 const SECRET = 'x'.repeat(40);
@@ -35,6 +35,7 @@ test('SSO is off unless configured', async () => {
     const api = await login(env.app);
     assert.equal((await authorize(api, verifier())).status, 404);
     assert.equal((await anon(env.app, 'POST', '/sso/token', {})).status, 404);
+    assert.equal((await anon(env.app, 'GET', '/auth/config')).body.linked_app, null);
   } finally {
     await env.close();
   }
@@ -56,6 +57,9 @@ test('authorize needs a signed-in note_me session and a registered client + retu
     assert.equal(url.origin + url.pathname, REDIRECT);
     assert.equal(url.searchParams.get('state'), 'state-0123456789abcdef');
     assert.equal(ok.body.client_name, 'Budget');
+
+    const cfg = await anon(env.app, 'GET', '/auth/config');
+    assert.deepEqual(cfg.body.linked_app, { name: 'Budget', url: 'https://budget.test/' });
   } finally {
     await env.close();
   }
@@ -149,6 +153,107 @@ test("an app session id is not a browser session token", async () => {
     const t = await signInClient(env, api);
     const r = await env.app.inject({ method: 'GET', url: '/api/v1/account/me', headers: { cookie: `sid=${t.session_id}` } });
     assert.equal(r.statusCode, 401);
+  } finally {
+    await env.close();
+  }
+});
+
+test('the app can add a note for the person behind its session, with its secret only', async () => {
+  const env = await setup({ env: SSO_ENV });
+  try {
+    const api = await login(env.app);
+    const { session_id } = await signInClient(env, api);
+    const make = (extra: Record<string, unknown>) =>
+      anon(env.app, 'POST', '/sso/notes', { client_id: CLIENT_ID, client_secret: SECRET, session_id, title: 'Car repair', body: 'Brakes', ...extra });
+
+    assert.equal((await make({ client_secret: 'y'.repeat(40) })).status, 401);
+    assert.equal((await make({ session_id: 'nope' })).status, 401);
+    const r = await make({});
+    assert.equal(r.status, 201);
+    const note = await api('GET', `/notes/${r.body.note_id}`);
+    assert.equal(note.status, 200);
+    assert.equal(note.body.title, 'Car repair');
+    assert.equal(note.body.body, 'Brakes');
+    assert.equal(note.body.status, 'active');
+
+    // The person removed the app from their devices: it can no longer write here.
+    const sessions = await api('GET', '/account/sessions');
+    const appSession = sessions.body.sessions.find((x: { device_label: string }) => x.device_label.startsWith('Budget'));
+    await api('DELETE', `/account/sessions/${appSession.id}`);
+    assert.equal((await make({})).status, 401);
+  } finally {
+    await env.close();
+  }
+});
+
+/** Stands in for the budget app's partner API and records what was asked. */
+function fakeBudget() {
+  const calls: { url: string; auth: string; client: string; body: any }[] = [];
+  let reply: (url: string, body: any) => { status: number; body: unknown } = (url, body) =>
+    url.endsWith('/by-notes')
+      ? { status: 200, body: { entries: [{ id: 'e1', type: 'expense', name: 'Taxi', amount: 12000, occurredOn: '2026-12-15', noteId: body.note_ids[0], deleted: false }] } }
+      : { status: 201, body: { entry: { id: 'e2', ...body, noteId: body.note_id, occurredOn: body.occurred_on, deleted: false } } };
+  const fetch = (async (url: string, init: RequestInit) => {
+    const headers = init.headers as Record<string, string>;
+    const body = JSON.parse(String(init.body));
+    calls.push({ url, auth: headers.Authorization!, client: headers['X-Client-Id']!, body });
+    const r = reply(url, body);
+    if (r.status === 0) throw new TypeError('fetch failed');
+    return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'content-type': 'application/json' } });
+  }) as typeof globalThis.fetch;
+  return { fetch, calls, setReply: (fn: typeof reply) => (reply = fn) };
+}
+
+test('notes show and add budget entries through the budget app, for the owner of the note only', async () => {
+  const budget = fakeBudget();
+  const env = await setup({ env: { ...SSO_ENV, SSO_CLIENT_API_URL: 'http://budget-api.internal:3000/' }, fetch: budget.fetch });
+  try {
+    const api = await login(env.app);
+    const noteId = uuid();
+    await api('POST', '/notes', { id: noteId, title: 'Taxi', body: '120 baht' });
+
+    const list = await api('GET', `/linked/entries?note_id=${noteId}`);
+    assert.equal(list.status, 200);
+    assert.equal(list.body.entries[0].amount, 12000);
+    assert.deepEqual(budget.calls[0], {
+      url: 'http://budget-api.internal:3000/api/v1/partner/entries/by-notes',
+      auth: `Bearer ${SECRET}`,
+      client: CLIENT_ID,
+      body: { subject: env.userId, note_ids: [noteId] },
+    });
+
+    const add = await api('POST', '/linked/entries', { note_id: noteId, type: 'expense', name: 'Taxi', amount: 12000, occurred_on: '2026-12-15' });
+    assert.equal(add.status, 201);
+    assert.deepEqual(budget.calls[1]!.body, { subject: env.userId, note_id: noteId, type: 'expense', name: 'Taxi', amount: 12000, occurred_on: '2026-12-15' });
+
+    // Someone else's note behaves as missing, and the budget app is never asked.
+    const { api: other } = await newUser(env, 'other@example.com');
+    const before = budget.calls.length;
+    assert.equal((await other('GET', `/linked/entries?note_id=${noteId}`)).status, 404);
+    assert.equal((await other('POST', '/linked/entries', { note_id: noteId, type: 'expense', name: 'x', amount: 1 })).status, 404);
+    assert.equal(budget.calls.length, before);
+
+    // How the budget app's answers come back.
+    budget.setReply(() => ({ status: 404, body: { error: { code: 'PARTNER_USER_UNKNOWN' } } }));
+    assert.equal((await api('GET', `/linked/entries?note_id=${noteId}`)).body.error.code, 'LINKED_ACCOUNT_MISSING');
+    budget.setReply(() => ({ status: 400, body: { error: { code: 'VALIDATION_FAILED', fields: { amount: { code: 'FIELD_AMOUNT_RANGE' } } } } }));
+    const bad = await api('POST', '/linked/entries', { note_id: noteId, type: 'expense', name: 'x', amount: 0 });
+    assert.equal(bad.status, 400);
+    assert.deepEqual(bad.body.error.fields, { amount: 'FIELD_AMOUNT_RANGE' });
+    budget.setReply(() => ({ status: 0, body: null }));
+    const down = await api('GET', `/linked/entries?note_id=${noteId}`);
+    assert.equal(down.status, 502);
+    assert.equal(down.body.error.code, 'LINKED_APP_UNAVAILABLE');
+  } finally {
+    await env.close();
+  }
+});
+
+test('without a linked app there is nothing to link', async () => {
+  const env = await setup();
+  try {
+    const api = await login(env.app);
+    assert.equal((await api('GET', `/linked/entries?note_id=${uuid()}`)).status, 404);
   } finally {
     await env.close();
   }

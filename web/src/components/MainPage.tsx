@@ -7,6 +7,20 @@ import { SearchResults } from './SearchResults.tsx';
 import { NoteEditor } from './NoteEditor.tsx';
 import { FOCUS_CAPTURE } from '../lib/route.ts';
 import { getAccount } from '../lib/prefs.ts';
+import { useLinkedApp } from '../lib/linkedApp.ts';
+
+/** Switch to the app that shares this account (single sign-on): no second sign-in. */
+function AppSwitch() {
+  const { t } = useTranslation();
+  const app = useLinkedApp();
+  if (!app) return null;
+  return (
+    <a className="app-switch" href={app.url} title={t('appSwitch.title', { name: app.name })} aria-label={t('appSwitch.title', { name: app.name })}>
+      <span className="app-switch-mark" aria-hidden="true">฿</span>
+      <span className="app-switch-name">{app.name}</span>
+    </a>
+  );
+}
 
 /** Which account is in use: matters on a shared device (section 7). */
 function AccountChip() {
@@ -68,6 +82,7 @@ export function MainPage({ noteId }: { noteId: string | null }) {
             </div>
             <SyncIndicator />
             <AccountChip />
+            <AppSwitch />
             <a className="icon-btn" href="#/settings" aria-label={t('settings.open')} title={t('settings.open')}>
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                 <path

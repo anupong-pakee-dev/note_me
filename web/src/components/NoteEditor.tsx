@@ -7,8 +7,13 @@ import { closeNote } from '../lib/route.ts';
 import { formatDateTime } from '../lib/dates.ts';
 import { TodoList } from './TodoList.tsx';
 import { deleteWithUndo } from './NoteCard.tsx';
+import { BudgetPanel } from './BudgetPanel.tsx';
+import { useLinkedApp } from '../lib/linkedApp.ts';
+import { syncNow } from '../lib/sync.ts';
 
 const SAVE_DELAY = 400;
+/** How long a linked note that is not on this device yet may take to arrive by sync. */
+const MISSING_WAIT = 8000;
 
 // Auto-saves while typing (FR-1.2). Writes go to the local DB, so "saved"
 // is true immediately; syncing happens separately.
@@ -24,6 +29,8 @@ export function NoteEditor({ id }: { id: string }) {
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const loaded = useRef(false);
+  const linkedApp = useLinkedApp();
+  const fetchedMissing = useRef(false);
 
   // Take values from the DB unless the user has unsaved typing.
   useEffect(() => {
@@ -43,10 +50,24 @@ export function NoteEditor({ id }: { id: string }) {
     }
   }, [note]);
 
-  // The note was purged (e.g. on another device): leave the editor.
+  // The note was purged (e.g. on another device): leave the editor. A link from the
+  // budget app may name a note this device has not pulled yet, so sync once first.
   useEffect(() => {
-    if (note === null) closeNote();
-  }, [note]);
+    if (note !== null) return;
+    if (loaded.current || fetchedMissing.current) {
+      closeNote();
+      return;
+    }
+    // Opened by link and not here yet: the editor appears as soon as sync brings it in.
+    void syncNow().catch(() => {});
+    const timer = window.setTimeout(() => {
+      fetchedMissing.current = true;
+      void db.notes.get(id).then((n) => {
+        if (!n) closeNote();
+      });
+    }, MISSING_WAIT);
+    return () => window.clearTimeout(timer);
+  }, [note, id]);
 
   const flush = async () => {
     window.clearTimeout(timer.current);
@@ -167,6 +188,10 @@ export function NoteEditor({ id }: { id: string }) {
             <TodoList noteId={id} />
           )}
         </div>
+
+        {linkedApp && !note.deleted_at && (
+          <BudgetPanel noteId={id} app={linkedApp} title={title} body={note.kind === 'note' ? body : ''} beforeSend={flush} />
+        )}
 
         <footer className="editor-foot muted small">
           {t('note.updated', { date: formatDateTime(note.updated_at, i18n.language) })} · {t('note.created', { date: formatDateTime(note.created_at, i18n.language) })}

@@ -28,7 +28,7 @@ export interface TestEnv {
   close: () => Promise<void>;
 }
 
-export async function setup(opts: { user?: boolean; env?: Record<string, string> } = {}): Promise<TestEnv> {
+export async function setup(opts: { user?: boolean; env?: Record<string, string>; fetch?: typeof fetch } = {}): Promise<TestEnv> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'note-me-test-'));
   const config = loadConfig({
     DB_PATH: path.join(dir, 'notes.db'),
@@ -42,7 +42,7 @@ export async function setup(opts: { user?: boolean; env?: Record<string, string>
   const db = openDb(config.dbPath);
   migrate(db);
   const mails: SentMail[] = [];
-  const ctx = createContext(config, db, () => {}, { transport: async (m) => void mails.push(m) });
+  const ctx = createContext(config, db, () => {}, { transport: async (m) => void mails.push(m), fetch: opts.fetch });
   const userId = opts.user !== false ? await ctx.auth.adminCreateUser(EMAIL, PASSWORD) : '';
   const app = await buildApp(ctx);
   return {

@@ -12,6 +12,7 @@ import { syncRoutes } from './modules/sync/routes.ts';
 import { searchRoutes } from './modules/search/routes.ts';
 import { dataRoutes } from './modules/data/routes.ts';
 import { PUBLIC_SSO_PATHS, ssoRoutes } from './modules/sso/routes.ts';
+import { linkedRoutes } from './modules/linked/routes.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -107,6 +108,7 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
       if (ctx.search) searchRoutes(api, ctx);
       if (config.features.data !== false) dataRoutes(api, ctx);
       if (config.sso) ssoRoutes(api, ctx);
+      if (ctx.linked) linkedRoutes(api, ctx.linked);
     },
     { prefix: API_PREFIX },
   );
