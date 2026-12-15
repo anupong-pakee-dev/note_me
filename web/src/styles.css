@@ -361,3 +361,12 @@ mark { background: #ffd3df; color: inherit; border-radius: 3px; padding: 0 1px; 
 .budget-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .budget-actions { display: flex; justify-content: flex-end; gap: 8px; }
 @media (max-width: 640px) { .budget-panel { margin: 0 12px 12px; } .budget-grid { grid-template-columns: 1fr; } }
+
+.budget-entry.saving .budget-amount { color: var(--accent-text); }
+.budget-goal { display: grid; gap: 2px; padding: 8px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); text-decoration: none; font-size: 0.92rem; }
+.budget-question { border: 1px solid var(--line-strong); border-radius: 12px; padding: 10px 12px; background: #fff; display: grid; gap: 8px; }
+.budget-question p { margin: 0; }
+.budget-source { margin: 0; color: var(--muted); }
+.budget-form select { border: 1px solid var(--line-strong); border-radius: 12px; padding: 8px 12px; background: #fff; min-height: 42px; font: inherit; }
+.budget-total { justify-self: start; }
+.todo-item .item-recorded { flex: none; }

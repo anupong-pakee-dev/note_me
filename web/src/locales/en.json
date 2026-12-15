@@ -291,7 +291,7 @@
     "date": "Date",
     "name": "Entry name",
     "save": "Save",
-    "saving": "Saving…",
+    "saving": "Savings",
     "cancel": "Cancel",
     "saved": "Added to {{name}}",
     "deleted": "Deleted in the budget app",
@@ -300,6 +300,21 @@
     "nameRequired": "Enter a name",
     "amountInvalid": "Enter an amount above 0 with at most 2 decimals",
     "fieldInvalid": "Invalid value",
-    "notSynced": "This note hasn't finished syncing yet. Try again in a moment."
+    "notSynced": "This note hasn't finished syncing yet. Try again in a moment.",
+    "sending": "Saving…",
+    "goal": "Savings goal",
+    "goalRequired": "Pick a savings goal",
+    "noGoals": "No savings goals in the budget app yet. Create one there first.",
+    "askExpense": "You ticked “{{text}}”. Record {{amount}} as an expense in {{name}}?",
+    "askSaving": "You ticked “{{text}}”. Put {{amount}} into “{{goal}}”?",
+    "askSavingNoAmount": "You ticked “{{text}}”. Put money into “{{goal}}”?",
+    "notNow": "Not now",
+    "review": "Review and save…",
+    "fromItem": "From the ticked item: “{{text}}”",
+    "useTickedTotal": "Use the ticked total {{amount}} ({{count}} items)",
+    "depositInto": "Saved into: {{goal}}",
+    "goalPlan": "This to-do list is the savings plan for “{{name}}”",
+    "goalProgress": "Saved {{saved}} / {{target}}",
+    "itemRecorded": "Recorded in the budget app"
   }
 }

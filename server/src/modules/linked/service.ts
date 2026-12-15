@@ -3,7 +3,8 @@ import type { SsoClient } from '../../config.ts';
 import type { NotesService } from '../notes/service.ts';
 import { ID_RE } from '../../../../shared/model.ts';
 
-// Income/expense entries in the linked budget app that are attached to notes.
+// Income/expense entries and savings deposits in the linked budget app that are
+// attached to notes (or to-do items), and savings goals whose monthly to-do list a note is.
 // The budget app keeps the entries (and the note id on each); this module only
 // asks it, server to server, with the client secret both apps already share.
 // Nothing is copied here, so a note always shows the entry as it is now.
@@ -15,7 +16,34 @@ export interface LinkedEntry {
   amount: number; // satang
   occurredOn: string; // YYYY-MM-DD
   noteId: string;
+  noteItemIds: string[];
   deleted: boolean;
+}
+
+export interface LinkedDeposit {
+  id: string;
+  goalId: string;
+  goalName: string;
+  amount: number;
+  occurredOn: string;
+  noteId: string;
+  noteItemIds: string[];
+  deleted: boolean;
+}
+
+export interface LinkedGoal {
+  id: string;
+  name: string;
+  targetAmount: number;
+  saved: number;
+  targetMonth: string | null;
+  noteId: string | null;
+}
+
+export interface NoteLinks {
+  entries: LinkedEntry[];
+  deposits: LinkedDeposit[];
+  goals: LinkedGoal[];
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -53,17 +81,45 @@ export function createLinkedService(client: SsoClient, notes: NotesService, fetc
     return id;
   }
 
+  /**
+   * The note, and optionally some of its own to-do items (one ticked item, or the items
+   * of a ticked total), as fields for the budget app.
+   */
+  function source(userId: string, input: Record<string, unknown>): { note_id: string; note_item_ids?: string[] } {
+    const noteId = ownNote(userId, input.note_id);
+    if (input.item_ids === undefined || input.item_ids === null) return { note_id: noteId };
+    if (!Array.isArray(input.item_ids) || input.item_ids.length > 120) throw new AppError(400, 'VALIDATION_FAILED', { item_ids: 'invalid' });
+    const own = new Set(notes.forUser(userId).getNote(noteId).items.map((it) => it.id));
+    const ids = [...new Set(input.item_ids.map(str))];
+    if (ids.some((id) => !own.has(id))) throw new AppError(404, 'NOT_FOUND', { item_ids: 'not_found' });
+    return { note_id: noteId, note_item_ids: ids };
+  }
+
   return {
-    async entriesFor(userId: string, noteId: unknown): Promise<{ entries: LinkedEntry[] }> {
+    async linksFor(userId: string, noteId: unknown): Promise<NoteLinks> {
       const id = ownNote(userId, noteId);
-      return call('/entries/by-notes', { subject: userId, note_ids: [id] });
+      const r = await call<Partial<NoteLinks>>('/entries/by-notes', { subject: userId, note_ids: [id] });
+      return { entries: r.entries ?? [], deposits: r.deposits ?? [], goals: r.goals ?? [] };
+    },
+
+    async goals(userId: string): Promise<{ goals: LinkedGoal[] }> {
+      return call('/savings/goals', { subject: userId });
+    },
+
+    async addDeposit(userId: string, input: Record<string, unknown>): Promise<{ deposit: LinkedDeposit }> {
+      return call('/savings/deposits', {
+        subject: userId,
+        ...source(userId, input),
+        goal_id: input.goal_id,
+        amount: input.amount,
+        ...(input.occurred_on !== undefined ? { occurred_on: input.occurred_on } : {}),
+      });
     },
 
     async addEntry(userId: string, input: Record<string, unknown>): Promise<{ entry: LinkedEntry }> {
-      const id = ownNote(userId, input.note_id);
       return call('/entries', {
         subject: userId,
-        note_id: id,
+        ...source(userId, input),
         type: input.type,
         name: input.name,
         amount: input.amount,

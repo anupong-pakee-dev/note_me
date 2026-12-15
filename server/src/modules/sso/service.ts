@@ -5,6 +5,9 @@ import type { SsoClient } from '../../config.ts';
 import type { AuthService } from '../auth/service.ts';
 import type { NotesService } from '../notes/service.ts';
 import { LIMITS } from '../../../../shared/model.ts';
+import { keysBetween } from '../../../../shared/position.ts';
+
+const MAX_ITEMS = 120;
 
 // Single sign-on for one other app (authorization code flow with PKCE).
 //
@@ -112,7 +115,10 @@ export function createSsoService(db: DB, auth: AuthService, client: SsoClient | 
       return s ? { active: true, expires_at: s.expires_at, user: profile(s.user_id) } : { active: false };
     },
 
-    /** The app attaches a new note to one of its records (e.g. a budget entry); returns the note id. */
+    /**
+     * The app attaches a new note to one of its records (e.g. a budget entry), or makes
+     * a to-do list (kind "todo" with items, e.g. a savings goal's months); returns the note id.
+     */
     createNote(input: Record<string, unknown>): { note_id: string } {
       const c = authenticate(input.client_id, input.client_secret);
       const s = auth.validateClientSession(str(input.session_id), c.clientId);
@@ -120,9 +126,19 @@ export function createSsoService(db: DB, auth: AuthService, client: SsoClient | 
       const title = str(input.title).trim().slice(0, LIMITS.titleMax);
       const body = str(input.body);
       if (Buffer.byteLength(body) > 100_000) throw new AppError(400, 'VALIDATION_FAILED', { body: 'too_large_or_invalid' });
+      const todo = input.kind === 'todo';
+      const items = todo && Array.isArray(input.items) ? input.items : [];
+      if (todo && (items.length > MAX_ITEMS || items.some((t) => typeof t !== 'string' || t.length > LIMITS.itemTextMax))) {
+        throw new AppError(400, 'VALIDATION_FAILED', { items: 'invalid' });
+      }
       const id = crypto.randomUUID();
-      const r = notes.forUser(s.user_id).apply({ table: 'notes', op: 'upsert', id, changes: { kind: 'note', status: 'active', title, body } });
+      const scoped = notes.forUser(s.user_id);
+      const r = scoped.apply({ table: 'notes', op: 'upsert', id, changes: { kind: todo ? 'todo' : 'note', status: 'active', title, body: todo ? '' : body } });
       if (r.status === 'rejected') throw new AppError(r.error === 'QUOTA_EXCEEDED' ? 403 : 400, r.error ?? 'VALIDATION_FAILED');
+      const positions = keysBetween(null, null, items.length);
+      items.forEach((text, i) => {
+        scoped.apply({ table: 'items', op: 'upsert', id: crypto.randomUUID(), changes: { note_id: id, text: String(text), position: positions[i] } });
+      });
       return { note_id: id };
     },
 
