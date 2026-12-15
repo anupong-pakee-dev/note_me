@@ -1,0 +1,122 @@
+import crypto from 'node:crypto';
+import { type DB, type Row, nowIso, tx } from '../../db/index.ts';
+import { AppError } from '../../core/errors.ts';
+import type { SsoClient } from '../../config.ts';
+import type { AuthService } from '../auth/service.ts';
+
+// Single sign-on for one other app (authorization code flow with PKCE).
+//
+//   1. The app sends the browser to /sso/authorize?client_id&redirect_uri&state&code_challenge
+//   2. The note_me page (signed in, or after signing in) asks POST /api/v1/sso/authorize
+//      and moves the browser to redirect_uri?code&state
+//   3. The app's server trades the code at POST /api/v1/sso/token (client secret + PKCE
+//      verifier) and gets the person's account plus a session id of its own
+//   4. The app's server checks that session from time to time (POST /api/v1/sso/session)
+//      and ends it on sign-out (POST /api/v1/sso/revoke)
+
+const CODE_TTL_MS = 60_000;
+
+const sha256hex = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
+const sha256b64url = (s: string) => crypto.createHash('sha256').update(s).digest('base64url');
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+export interface SsoUser {
+  id: string;
+  email: string;
+  email_verified: true;
+  display_name: string;
+  locale: string;
+}
+
+export function createSsoService(db: DB, auth: AuthService, client: SsoClient | null) {
+  function knownClient(id: unknown): SsoClient {
+    if (!client || id !== client.clientId) throw new AppError(400, 'SSO_CLIENT_INVALID');
+    return client;
+  }
+
+  /** Server-to-server calls prove themselves with the client secret (compared in constant time). */
+  function authenticate(id: unknown, secret: unknown): SsoClient {
+    if (!client || id !== client.clientId) throw new AppError(401, 'SSO_CLIENT_INVALID');
+    const given = crypto.createHash('sha256').update(str(secret)).digest();
+    const expected = crypto.createHash('sha256').update(client.clientSecret).digest();
+    if (!crypto.timingSafeEqual(given, expected)) throw new AppError(401, 'SSO_CLIENT_INVALID');
+    return client;
+  }
+
+  function profile(userId: string): SsoUser {
+    const me = auth.me(userId);
+    return { id: me.id, email: me.email, email_verified: true, display_name: me.display_name, locale: me.locale };
+  }
+
+  return {
+    enabled: () => client !== null,
+
+    /** Step 2: called by the signed-in note_me page. Returns where to send the browser. */
+    authorize(userId: string, input: Record<string, unknown>, deviceLabel: string): { redirect: string; client_name: string } {
+      const c = knownClient(input.client_id);
+      const redirectUri = str(input.redirect_uri);
+      if (!c.redirectUris.includes(redirectUri)) throw new AppError(400, 'SSO_REDIRECT_INVALID');
+      const state = str(input.state);
+      const challenge = str(input.code_challenge);
+      const fields: Record<string, string> = {};
+      if (state.length < 16 || state.length > 256) fields.state = 'invalid';
+      if (input.code_challenge_method !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) fields.code_challenge = 'invalid';
+      if (Object.keys(fields).length) throw new AppError(400, 'VALIDATION_FAILED', fields);
+
+      const code = crypto.randomBytes(32).toString('base64url');
+      const now = Date.now();
+      db.prepare('DELETE FROM sso_codes WHERE expires_at < ?').run(new Date(now - 86_400_000).toISOString());
+      db.prepare(
+        `INSERT INTO sso_codes (code_hash, client_id, user_id, redirect_uri, code_challenge, device_label, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(sha256hex(code), c.clientId, userId, redirectUri, challenge, deviceLabel.slice(0, 150), new Date(now).toISOString(), new Date(now + CODE_TTL_MS).toISOString());
+
+      const url = new URL(redirectUri);
+      url.searchParams.set('code', code);
+      url.searchParams.set('state', state);
+      return { redirect: url.toString(), client_name: c.clientName };
+    },
+
+    /** Step 3: one use only, within a minute, from the same client, with the matching PKCE verifier. */
+    token(input: Record<string, unknown>, ip: string): { session_id: string; expires_at: string; user: SsoUser } {
+      const c = authenticate(input.client_id, input.client_secret);
+      const code = str(input.code);
+      const row = tx(db, () =>
+        code.length >= 20 && code.length <= 200
+          ? (db.prepare('UPDATE sso_codes SET used_at = ? WHERE code_hash = ? AND used_at IS NULL RETURNING *').get(nowIso(), sha256hex(code)) as Row | undefined)
+          : undefined,
+      );
+      if (
+        !row ||
+        row.client_id !== c.clientId ||
+        row.redirect_uri !== str(input.redirect_uri) ||
+        Date.parse(String(row.expires_at)) <= Date.now() ||
+        sha256b64url(str(input.code_verifier)) !== row.code_challenge
+      ) {
+        throw new AppError(400, 'SSO_CODE_INVALID');
+      }
+      const user = db.prepare('SELECT status, email_verified_at FROM users WHERE id = ?').get(row.user_id) as Row | undefined;
+      if (!user || user.status !== 'active' || !user.email_verified_at) throw new AppError(400, 'SSO_CODE_INVALID');
+
+      const label = [c.clientName, String(row.device_label)].filter(Boolean).join(' · ');
+      const { session } = auth.createSession(String(row.user_id), label, ip, c.clientId);
+      return { session_id: session.id, expires_at: session.expires_at, user: profile(String(row.user_id)) };
+    },
+
+    /** Step 4: is the app's session still good? Also slides its expiry and returns the current account details. */
+    session(input: Record<string, unknown>): { active: false } | { active: true; expires_at: string; user: SsoUser } {
+      const c = authenticate(input.client_id, input.client_secret);
+      const s = auth.validateClientSession(str(input.session_id), c.clientId);
+      return s ? { active: true, expires_at: s.expires_at, user: profile(s.user_id) } : { active: false };
+    },
+
+    /** The app signed the person out: end its session here too. */
+    revoke(input: Record<string, unknown>): void {
+      const c = authenticate(input.client_id, input.client_secret);
+      const row = db.prepare('SELECT user_id FROM sessions WHERE id = ? AND client_id = ?').get(str(input.session_id), c.clientId) as Row | undefined;
+      if (row) auth.revokeSession(String(row.user_id), str(input.session_id));
+    },
+  };
+}
+
+export type SsoService = ReturnType<typeof createSsoService>;

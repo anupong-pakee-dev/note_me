@@ -270,5 +270,12 @@
   },
   "account": {
     "signedInAs": "Signed in as {{name}}"
+  },
+  "sso": {
+    "title": "Signing you in to another app",
+    "working": "Taking you back to the app that asked…",
+    "retry": "Try again",
+    "toNotes": "Go to my notes",
+    "loginNotice": "Sign in with your note_me account and you'll be taken back to the app that asked (one account for both apps)"
   }
 }

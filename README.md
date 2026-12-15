@@ -23,7 +23,7 @@ npm start
 
 ถ้าปิดรับสมัคร (`REGISTRATION_MODE=closed`) ให้สร้างบัญชีจากคำสั่งแทน: `npm run cli -- create-user you@example.com`
 
-ระหว่างพัฒนา ให้รันสองหน้าต่าง: `npm run dev:server` (API ที่พอร์ต 3000) และ `npm run dev:web` (Vite ที่พอร์ต 5173 ส่ง `/api` ต่อไปให้ server)
+ระหว่างพัฒนา ให้รันสองหน้าต่าง: `npm run dev:server` (API ที่พอร์ต `PORT` ใน `.env` ค่าเริ่มต้น 3000) และ `npm run dev:web` (Vite ที่พอร์ต 5174 ส่ง `/api` ต่อไปให้ server ที่พอร์ตเดียวกับ `PORT`) ถ้ารันคู่กับ beginning_me ให้ตั้ง `PORT=3001` เพราะ beginning_me ใช้ 3000 / 5173
 
 ## การตั้งค่าหลัก (`.env`)
 
@@ -39,10 +39,23 @@ npm start
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET` | เปิดการกันบอทสมัครด้วย Cloudflare Turnstile (ไม่บังคับ) |
 | `BACKUP_ENCRYPTION_KEY`, `BACKUP_COMMAND` | เข้ารหัสไฟล์สำรอง และคัดลอกออกนอกเครื่อง |
 
+| `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_CLIENT_NAME`, `SSO_REDIRECT_URIS` | ให้แอปอื่น (beginning_me) เข้าสู่ระบบด้วยบัญชี note_me ดูหัวข้อด้านล่าง |
+
 **ก่อนเปิดให้คนอื่นสมัคร:**
 - ตั้ง `MAIL_TRANSPORT` เป็น SMTP จริง ไม่งั้นผู้ใช้ยืนยันอีเมลและรีเซ็ตรหัสไม่ได้
 - ตั้ง SPF, DKIM, DMARC ของโดเมนผู้ส่ง ไม่งั้นอีเมลอาจตกไปอยู่ในสแปม
 - แก้ข้อความ **ข้อกำหนดและนโยบายความเป็นส่วนตัว** ในส่วน `legal` ของ `web/src/locales/th.json` และ `en.json` ให้ตรงกับผู้ให้บริการจริง (เช่น ช่องทางติดต่อ) ตาม PDPA
+
+## เข้าสู่ระบบครั้งเดียวกับ beginning_me (SSO)
+
+note_me เป็นเจ้าของบัญชี ส่วน [beginning_me](../beginning_me) (งบประมาณ) ขอให้ note_me ยืนยันตัวตนแทน (authorization code + PKCE):
+
+1. beginning_me ส่งเบราว์เซอร์มาที่ `/sso/authorize?...` ของ note_me
+2. หน้าเว็บ note_me ให้เข้าสู่ระบบถ้ายังไม่ได้เข้า (สมัคร/ยืนยันอีเมลกลางทางได้ คำขอค้างไว้ 15 นาที) แล้วเรียก `POST /api/v1/sso/authorize` ได้รหัสใช้ครั้งเดียว อายุ 60 วินาที
+3. เซิร์ฟเวอร์ beginning_me แลกรหัสที่ `POST /api/v1/sso/token` ด้วยรหัสลับ ได้ข้อมูลบัญชี + session ของตัวเองที่ note_me
+4. beginning_me ตรวจ session นั้นเป็นระยะที่ `POST /api/v1/sso/session` และยกเลิกตอนออกจากระบบที่ `POST /api/v1/sso/revoke`
+
+session ของแอปนั้นขึ้นในรายการอุปกรณ์ (หน้าตั้งค่า) ชื่อ `SSO_CLIENT_NAME · เบราว์เซอร์` สั่งออกจากระบบได้เหมือนอุปกรณ์อื่น และถูกยกเลิกเองเมื่อเปลี่ยน/รีเซ็ตรหัส ถูกระงับ หรือลบบัญชี ตั้งค่าตามตัวอย่างใน [.env.example](.env.example) และ README ของ beginning_me
 
 ## คำสั่งดูแลระบบ (CLI)
 

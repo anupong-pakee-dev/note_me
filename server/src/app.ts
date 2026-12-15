@@ -11,6 +11,7 @@ import { notesRoutes } from './modules/notes/routes.ts';
 import { syncRoutes } from './modules/sync/routes.ts';
 import { searchRoutes } from './modules/search/routes.ts';
 import { dataRoutes } from './modules/data/routes.ts';
+import { PUBLIC_SSO_PATHS, ssoRoutes } from './modules/sso/routes.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -23,7 +24,7 @@ export const API_PREFIX = '/api/v1';
 export const CSRF_HEADER = 'x-requested-with';
 export const CSRF_VALUE = 'note-me';
 
-const PUBLIC_ROUTES = new Set(PUBLIC_AUTH_PATHS.map((p) => API_PREFIX + p));
+const PUBLIC_ROUTES = new Set([...PUBLIC_AUTH_PATHS, ...PUBLIC_SSO_PATHS].map((p) => API_PREFIX + p));
 
 // Cloudflare Turnstile (optional bot check on sign-up) needs its script and frame.
 const TURNSTILE = 'https://challenges.cloudflare.com';
@@ -105,6 +106,7 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
       syncRoutes(api, ctx);
       if (ctx.search) searchRoutes(api, ctx);
       if (config.features.data !== false) dataRoutes(api, ctx);
+      if (config.sso) ssoRoutes(api, ctx);
     },
     { prefix: API_PREFIX },
   );

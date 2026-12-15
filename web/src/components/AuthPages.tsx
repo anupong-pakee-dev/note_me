@@ -96,7 +96,7 @@ function LinkButton({ to, children }: { to: string; children: ReactNode }) {
   );
 }
 
-export function AuthPages({ mode, onSignedIn }: { mode: AuthMode; onSignedIn: (res: SignInResult) => void }) {
+export function AuthPages({ mode, onSignedIn, ssoNotice }: { mode: AuthMode; onSignedIn: (res: SignInResult) => void; ssoNotice?: boolean }) {
   switch (mode) {
     case 'register':
       return <RegisterPage />;
@@ -111,11 +111,11 @@ export function AuthPages({ mode, onSignedIn }: { mode: AuthMode; onSignedIn: (r
     case 'privacy':
       return <PrivacyPage />;
     default:
-      return <LoginPage onSignedIn={onSignedIn} />;
+      return <LoginPage onSignedIn={onSignedIn} ssoNotice={ssoNotice} />;
   }
 }
 
-function LoginPage({ onSignedIn }: { onSignedIn: (res: SignInResult) => void }) {
+function LoginPage({ onSignedIn, ssoNotice }: { onSignedIn: (res: SignInResult) => void; ssoNotice?: boolean }) {
   const { t } = useTranslation();
   const errText = useErrorText();
   const cfg = useAuthConfig();
@@ -153,6 +153,7 @@ function LoginPage({ onSignedIn }: { onSignedIn: (res: SignInResult) => void }) 
   return (
     <Frame title={t('login.title')}>
       <p className="muted">{t('login.subtitle')}</p>
+      {ssoNotice && <p className="notice">{t('sso.loginNotice')}</p>}
       <form className="stack" onSubmit={submit}>
         <label className="field">
           <span>{t('login.email')}</span>

@@ -9,6 +9,7 @@ import { createNotesService, type NotesService } from './modules/notes/service.t
 import { createSearchService, type SearchService } from './modules/search/service.ts';
 import { createDataService, type DataService } from './modules/data/exportImport.ts';
 import { runBackup } from './modules/data/backup.ts';
+import { createSsoService, type SsoService } from './modules/sso/service.ts';
 
 export interface AppContext {
   config: Config;
@@ -21,6 +22,7 @@ export interface AppContext {
   notes: NotesService;
   search: SearchService | null;
   data: DataService;
+  sso: SsoService;
 }
 
 /** Builds every module. Modules talk through service interfaces and events only. */
@@ -60,5 +62,5 @@ export function createContext(
     scheduler.add({ name: 'backup', isDue: dailyAt(config.backup.hourUtc), run: () => runBackup(db, config.backup) });
   }
 
-  return { config, db, events, scheduler, mailer, auth, rateLimiter: createRateLimiter(db), notes, search, data };
+  return { config, db, events, scheduler, mailer, auth, rateLimiter: createRateLimiter(db), notes, search, data, sso: createSsoService(db, auth, config.sso) };
 }

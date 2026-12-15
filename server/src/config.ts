@@ -37,6 +37,28 @@ export interface Config {
   };
   /** Feature flags: FEATURES=-search disables the search module, +x enables x. */
   features: Record<string, boolean>;
+  /** Another app that signs people in with their note_me account; null = single sign-on is off. */
+  sso: SsoClient | null;
+}
+
+export interface SsoClient {
+  clientId: string;
+  clientSecret: string;
+  /** Shown to the person, and in the device list (e.g. "Budget"). */
+  clientName: string;
+  /** Exact callback addresses the app may be sent back to. */
+  redirectUris: string[];
+}
+
+function loadSso(env: NodeJS.ProcessEnv): SsoClient | null {
+  const clientId = env.SSO_CLIENT_ID?.trim();
+  if (!clientId) return null;
+  const clientSecret = env.SSO_CLIENT_SECRET ?? '';
+  if (clientSecret.length < 32) throw new Error('SSO_CLIENT_SECRET must be at least 32 characters');
+  const redirectUris = (env.SSO_REDIRECT_URIS ?? '').split(',').map((u) => u.trim()).filter(Boolean);
+  if (!redirectUris.length) throw new Error('SSO_REDIRECT_URIS is required when SSO_CLIENT_ID is set');
+  for (const u of redirectUris) new URL(u); // throws on a malformed address
+  return { clientId, clientSecret, clientName: env.SSO_CLIENT_NAME?.trim() || clientId, redirectUris };
 }
 
 const DEFAULT_FEATURES: Record<string, boolean> = {
@@ -90,5 +112,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       keepWeekly: 8,
     },
     features,
+    sso: loadSso(env),
   };
 }

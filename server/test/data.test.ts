@@ -135,12 +135,16 @@ test('migrations are reversible', async () => {
   const env = await setup({ user: false });
   try {
     const cols = (t: string) => (env.db.prepare(`PRAGMA table_info(${t})`).all() as any[]).map((c) => c.name);
+    rollback(env.db, 1); // single sign-on off
+    assert.ok(!cols('sessions').includes('client_id'));
+    assert.equal(env.db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name = 'sso_codes'").get()!.n, 0);
     rollback(env.db, 1); // multi-user -> single user
     assert.ok(!cols('notes').includes('user_id'));
     rollback(env.db, 1);
     assert.equal(env.db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name = 'notes'").get()!.n, 0);
     migrate(env.db);
     assert.ok(cols('notes').includes('user_id'));
+    assert.ok(cols('sessions').includes('client_id'));
   } finally {
     await env.close();
   }
@@ -149,7 +153,7 @@ test('migrations are reversible', async () => {
 test('upgrade from the single-user version keeps the data under one account', async () => {
   const env = await setup({ user: false });
   try {
-    rollback(env.db, 1);
+    rollback(env.db, 2); // back to the single-user schema
     const now = new Date().toISOString();
     env.db.prepare("INSERT INTO users (id, password_hash, locale, settings, created_at, updated_at) VALUES (1, 'h', 'en', '{}', ?, ?)").run(now, now);
     env.db.prepare("INSERT INTO notes (id, title, body, position, server_seq, created_at, updated_at) VALUES ('note-0001', 'old', 'ข้อมูลเดิม', 'a0', 1, ?, ?)").run(now, now);
@@ -165,7 +169,7 @@ test('upgrade from the single-user version keeps the data under one account', as
     assert.equal(env.ctx.notes.forUser(u[0].id).getNote('note-0001').items.length, 1);
     // a second account makes rolling back impossible (it would lose data)
     await env.ctx.auth.adminCreateUser('second@example.com', PASSWORD);
-    assert.throws(() => rollback(env.db, 1), /more than one account/);
+    assert.throws(() => rollback(env.db, 2), /more than one account/);
   } finally {
     await env.close();
   }

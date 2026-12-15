@@ -8,6 +8,10 @@ import { startSync, stopSync } from './lib/sync.ts';
 import { closeUserDb, openUserDb, requestPersistentStorage } from './lib/db.ts';
 import { api } from './lib/api.ts';
 import { useRoute, navigate, usePath, goPath, FOCUS_CAPTURE } from './lib/route.ts';
+import { SsoContinue } from './components/SsoContinue.tsx';
+import { captureSsoRequest, ssoRequest, SSO_PATH } from './lib/sso.ts';
+
+captureSsoRequest();
 
 const PUBLIC_PATHS: Record<string, AuthMode> = {
   '/login': 'login',
@@ -59,8 +63,12 @@ export function App() {
     }
     setAccount(next);
     setAcc(next);
-    goPath('/', true);
+    // Another app asked for this sign-in: go back to finish it.
+    const sso = ssoRequest();
+    goPath(sso ? SSO_PATH + sso : '/', true);
   }
+
+  const ssoNotice = path === SSO_PATH || !!ssoRequest();
 
   if (mode && (ALWAYS_PUBLIC.has(mode) || !account)) {
     return (
@@ -73,7 +81,7 @@ export function App() {
   if (!account) {
     return (
       <>
-        <AuthPages mode="login" onSignedIn={signedIn} />
+        <AuthPages mode="login" onSignedIn={signedIn} ssoNotice={ssoNotice} />
         <Toasts />
       </>
     );
@@ -82,6 +90,14 @@ export function App() {
     // Signed in but on a sign-in/sign-up address: go to the app.
     goPath('/', true);
     return null;
+  }
+  if (path === SSO_PATH) {
+    return (
+      <>
+        <SsoContinue />
+        <Toasts />
+      </>
+    );
   }
   if (readyFor !== account.id) return null;
   return <Shell key={account.id} />;
