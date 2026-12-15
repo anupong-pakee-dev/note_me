@@ -15,7 +15,7 @@ export const PUBLIC_AUTH_PATHS = [
   '/auth/reset-password',
 ];
 
-function deviceFromUserAgent(ua: string): string {
+export function deviceFromUserAgent(ua: string): string {
   const os = /Android/i.test(ua) ? 'Android' : /iPhone|iPad|iPod/i.test(ua) ? 'iOS' : /Windows/i.test(ua) ? 'Windows' : /Mac OS/i.test(ua) ? 'macOS' : /Linux/i.test(ua) ? 'Linux' : '';
   const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
   return [browser, os].filter(Boolean).join(' · ') || 'Unknown device';

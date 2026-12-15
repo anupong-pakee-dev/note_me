@@ -2,6 +2,14 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// The API port comes from ../.env (PORT), so note_me can run beside beginning_me (which uses 3000 / 5173).
+try {
+  process.loadEnvFile(new URL('../.env', import.meta.url));
+} catch {
+  // no .env: defaults below
+}
+const apiPort = process.env.PORT ?? '3000';
+
 export default defineConfig({
   plugins: [
     react(),
@@ -46,8 +54,9 @@ export default defineConfig({
     }),
   ],
   server: {
-    port: 5173,
-    proxy: { '/api': 'http://127.0.0.1:3000' },
+    port: Number(process.env.WEB_DEV_PORT ?? 5174),
+    strictPort: true,
+    proxy: { '/api': `http://127.0.0.1:${apiPort}` },
   },
   build: { target: 'es2022' },
 });

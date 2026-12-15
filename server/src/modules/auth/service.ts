@@ -121,6 +121,27 @@ export function createAuthService(db: DB, mailer: Mailer, opts: AuthOptions) {
     });
   }
 
+  /** Shared rules for a session row: not revoked, not expired, account active and confirmed. */
+  function checkSession(row: Row | undefined): Session | null {
+    // A suspended account loses its sessions at once (FR-5.14).
+    if (!row || row.revoked_at || row.status !== 'active' || !row.email_verified_at) return null;
+    const now = new Date();
+    if (new Date(String(row.expires_at)) <= now) return null;
+    if (now.getTime() - new Date(String(row.last_used_at)).getTime() > 60_000) {
+      row.last_used_at = now.toISOString();
+      row.expires_at = new Date(now.getTime() + sessionMs).toISOString();
+      db.prepare('UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?').run(row.last_used_at, row.expires_at, row.id);
+    }
+    return {
+      id: String(row.id),
+      user_id: String(row.user_id),
+      device_label: String(row.device_label),
+      created_at: String(row.created_at),
+      last_used_at: String(row.last_used_at),
+      expires_at: String(row.expires_at),
+    };
+  }
+
   const service = {
     audit,
     normalizeEmail,
@@ -298,7 +319,8 @@ export function createAuthService(db: DB, mailer: Mailer, opts: AuthOptions) {
       audit(userId, 'account.deleted', ip);
     },
 
-    createSession(userId: string, deviceLabel: string, ip: string | null = null): { token: string; session: Session } {
+    /** clientId: set when the session belongs to another app signed in through note_me (SSO). */
+    createSession(userId: string, deviceLabel: string, ip: string | null = null, clientId: string | null = null): { token: string; session: Session } {
       const user = userById(userId)!;
       const label = deviceLabel.slice(0, 200);
       // A sign-in from a device this account has not used before is reported by mail.
@@ -315,40 +337,29 @@ export function createAuthService(db: DB, mailer: Mailer, opts: AuthOptions) {
         expires_at: new Date(now.getTime() + sessionMs).toISOString(),
       };
       db.prepare(
-        'INSERT INTO sessions (id, user_id, token_hash, device_label, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ).run(session.id, userId, sha256(token), label, session.created_at, session.last_used_at, session.expires_at);
+        'INSERT INTO sessions (id, user_id, token_hash, device_label, created_at, last_used_at, expires_at, client_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      ).run(session.id, userId, sha256(token), label, session.created_at, session.last_used_at, session.expires_at, clientId);
       if (hadSessions && !knownDevice) {
         mailer.enqueue(String(user.email), 'new_device', String(user.locale), { device: label, time: session.created_at });
       }
-      audit(userId, 'login', ip, label);
+      audit(userId, clientId ? `sso.login:${clientId}` : 'login', ip, label);
       return { token, session };
     },
 
     /** Validates a token and slides its expiry forward (at most once a minute). */
     validateSession(token: string | undefined): Session | null {
       if (!token) return null;
-      const row = db
-        .prepare(
-          `SELECT s.*, u.status, u.email_verified_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
-        )
-        .get(sha256(token)) as Row | undefined;
-      // A suspended account loses its sessions at once (FR-5.14).
-      if (!row || row.revoked_at || row.status !== 'active' || !row.email_verified_at) return null;
-      const now = new Date();
-      if (new Date(String(row.expires_at)) <= now) return null;
-      if (now.getTime() - new Date(String(row.last_used_at)).getTime() > 60_000) {
-        row.last_used_at = now.toISOString();
-        row.expires_at = new Date(now.getTime() + sessionMs).toISOString();
-        db.prepare('UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?').run(row.last_used_at, row.expires_at, row.id);
-      }
-      return {
-        id: String(row.id),
-        user_id: String(row.user_id),
-        device_label: String(row.device_label),
-        created_at: String(row.created_at),
-        last_used_at: String(row.last_used_at),
-        expires_at: String(row.expires_at),
-      };
+      // Sessions of other apps (SSO) have no usable token here; they are checked by id.
+      return checkSession(
+        db.prepare(`SELECT s.*, u.status, u.email_verified_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.client_id IS NULL`).get(sha256(token)) as Row | undefined,
+      );
+    },
+
+    /** Checks the session another app holds (SSO) by its id, with the same rules and sliding expiry. */
+    validateClientSession(id: string, clientId: string): Session | null {
+      return checkSession(
+        db.prepare(`SELECT s.*, u.status, u.email_verified_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.client_id = ?`).get(id, clientId) as Row | undefined,
+      );
     },
 
     listSessions(userId: string): Omit<Session, 'user_id'>[] {

@@ -1,6 +1,7 @@
 import { type DB, type Row, tx, nowIso } from './index.ts';
 import * as m001 from './migrations/001_init.ts';
 import * as m002 from './migrations/002_multi_user.ts';
+import * as m003 from './migrations/003_sso.ts';
 
 type Step = string | ((db: DB) => void);
 
@@ -11,7 +12,7 @@ interface Migration {
 }
 
 /** Every schema change lives in a reversible migration file, applied in order. */
-export const MIGRATIONS: Migration[] = [m001, m002];
+export const MIGRATIONS: Migration[] = [m001, m002, m003];
 
 function run(db: DB, step: Step): void {
   if (typeof step === 'string') db.exec(step);
