@@ -257,7 +257,7 @@ function StorageSection() {
         onClick={async () => {
           await resetSyncCursor();
           await syncNow();
-          showToast(t('settings.saved'));
+          showToast(t('settings.saved'), { kind: 'success' });
         }}
       >
         {t('settings.resync')}
@@ -386,7 +386,7 @@ function DeleteAccountSection() {
       await api('DELETE', '/account', { password: pw });
       stopSync();
       await clearLocalData();
-      showToast(t('settings.deleted'));
+      showToast(t('settings.deleted'), { kind: 'success' });
       window.dispatchEvent(new Event('note-me:auth-lost'));
       navigate('/');
     } catch (err) {

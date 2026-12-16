@@ -273,9 +273,6 @@ mark { background: #ffd3df; color: inherit; border-radius: 3px; padding: 0 1px; 
 .shortcut { width: 160px; text-align: center; cursor: pointer; }
 
 /* ---------- toast + FAB ---------- */
-.toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 80; display: grid; gap: 8px; width: min(440px, calc(100% - 32px)); }
-.toast { background: var(--ink); color: #fff; border-radius: 14px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; box-shadow: var(--shadow-lift); }
-.toast-action { border: 0; background: transparent; color: #ffc2d3; font-weight: 700; cursor: pointer; padding: 4px 6px; }
 .fab {
   display: none; position: fixed; right: 18px; bottom: max(22px, calc(env(safe-area-inset-bottom) + 12px)); z-index: 40;
   width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 2rem; line-height: 1;
@@ -370,3 +367,79 @@ mark { background: #ffd3df; color: inherit; border-radius: 3px; padding: 0 1px; 
 .budget-form select { border: 1px solid var(--line-strong); border-radius: 12px; padding: 8px 12px; background: #fff; min-height: 42px; font: inherit; }
 .budget-total { justify-self: start; }
 .todo-item .item-recorded { flex: none; }
+
+/* ---------- status notices + 404 (v1.4) ---------- */
+:root {
+  --st-success: #2f6b52; --st-success-petal: #c7ead6; --st-success-wash: #ecf8f1;
+  --st-error: #a3263f; --st-error-petal: #f6b9c7; --st-error-wash: #fdecf0;
+  --st-warning: #9a5a12; --st-warning-petal: #f6d7a4; --st-warning-wash: #fdf4e3;
+  --st-info: #9e3355; --st-info-petal: #f9c6d4; --st-info-wash: #fff0f4;
+}
+.blossom { flex: none; overflow: visible; }
+.blossom-petals path { fill: var(--blossom-petal, #f9c6d4); }
+.blossom-heart { fill: var(--blossom-heart, #fff); }
+.blossom-stamen { fill: var(--blossom-ink, #9e3355); }
+.blossom-glyph { stroke: var(--blossom-ink, #9e3355); }
+.blossom-glyph circle { fill: var(--blossom-ink, #9e3355); stroke-width: 1.4; }
+.toast-success { --st: var(--st-success); --blossom-petal: var(--st-success-petal); --st-wash: var(--st-success-wash); }
+.toast-error { --st: var(--st-error); --blossom-petal: var(--st-error-petal); --st-wash: var(--st-error-wash); }
+.toast-warning { --st: var(--st-warning); --blossom-petal: var(--st-warning-petal); --st-wash: var(--st-warning-wash); }
+.toast-info { --st: var(--st-info); --blossom-petal: var(--st-info-petal); --st-wash: var(--st-info-wash); }
+
+.toasts {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 80;
+  display: flex; flex-direction: column; gap: 8px; width: min(440px, calc(100% - 32px)); pointer-events: none;
+}
+.toast-region { display: contents; }
+.toast {
+  --blossom-ink: var(--st); --blossom-heart: var(--paper);
+  position: relative; overflow: hidden; pointer-events: auto;
+  display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 2px 10px;
+  padding: 11px 8px 13px 12px; border-radius: var(--radius);
+  background: linear-gradient(100deg, var(--st-wash) 0%, var(--paper) 55%);
+  border: 1px solid color-mix(in srgb, var(--st) 22%, var(--line));
+  box-shadow: var(--shadow-lift); color: var(--ink);
+  animation: toast-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+.toast-blossom { animation: blossom-open 0.6s 0.05s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.toast-text { display: grid; gap: 1px; min-width: 0; }
+.toast-title { font-family: var(--font-head); color: var(--st); font-size: 0.95rem; line-height: 1.3; }
+.toast-message { font-size: 0.9rem; overflow-wrap: anywhere; }
+.toast-action {
+  border: 0; border-radius: 999px; padding: 5px 13px; min-height: 34px; cursor: pointer; font-weight: 700; font-size: 0.88rem;
+  background: color-mix(in srgb, var(--st) 12%, transparent); color: var(--st);
+}
+.toast-action:hover { background: color-mix(in srgb, var(--st) 20%, transparent); }
+.toast-close {
+  border: 0; background: transparent; color: var(--muted); width: 32px; height: 32px; border-radius: 10px; cursor: pointer; font-size: 1.25rem; line-height: 1;
+}
+.toast-close:hover { background: color-mix(in srgb, var(--st) 10%, transparent); color: var(--ink); }
+.toast-timer {
+  position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; transform-origin: left center;
+  background: linear-gradient(90deg, var(--blossom-petal), var(--st)); opacity: 0.75;
+  animation-name: toast-timer; animation-timing-function: linear; animation-fill-mode: forwards;
+}
+@keyframes toast-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes blossom-open { from { transform: rotate(-80deg) scale(0.3); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Leave room for the + button on the board (shown on small and touch screens). */
+@media (max-width: 720px), (pointer: coarse) { body:has(.fab) .toasts { bottom: max(92px, calc(env(safe-area-inset-bottom) + 92px)); } }
+
+.nf-card { width: min(460px, 100%); }
+.nf-code {
+  margin: 0; display: flex; align-items: center; justify-content: center; gap: 4px;
+  font-family: var(--font-head); font-size: clamp(4.5rem, 16vw, 6.25rem); font-weight: 700; line-height: 1;
+  background: linear-gradient(160deg, #e0729a 0%, var(--accent-text) 75%); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.nf-blossom { --blossom-petal: #f7b2c8; --blossom-heart: #fff6f8; --blossom-ink: var(--accent); filter: drop-shadow(0 8px 18px rgb(158 51 85 / 25%)); animation: nf-spin 26s linear infinite; }
+.nf-blossom .blossom-petals path:nth-child(odd) { fill: #fbc9d8; }
+.nf-card h1 { margin: 4px 0 0; }
+.nf-card > .muted { margin: 0; }
+.nf-path { display: grid; gap: 4px; justify-items: center; margin: 4px 0; }
+.nf-path code {
+  max-width: 100%; overflow-wrap: anywhere; padding: 4px 12px; border-radius: 999px; font-size: 0.85rem;
+  background: var(--accent-soft); color: var(--accent-text); border: 1px dashed var(--line-strong);
+}
+.nf-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+@keyframes nf-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .toast, .toast-blossom, .nf-blossom { animation: none; } }

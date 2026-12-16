@@ -9,6 +9,7 @@ import { TodoList } from './TodoList.tsx';
 import { deleteWithUndo } from './NoteCard.tsx';
 import { BudgetPanel } from './BudgetPanel.tsx';
 import { useLinkedApp } from '../lib/linkedApp.ts';
+import { showToast } from '../lib/toast.ts';
 import { syncNow } from '../lib/sync.ts';
 
 const SAVE_DELAY = 400;
@@ -63,7 +64,9 @@ export function NoteEditor({ id }: { id: string }) {
     const timer = window.setTimeout(() => {
       fetchedMissing.current = true;
       void db.notes.get(id).then((n) => {
-        if (!n) closeNote();
+        if (n) return;
+        showToast(t('toast.noteMissing'), { kind: 'warning', title: t('toast.noteMissingTitle') });
+        closeNote();
       });
     }, MISSING_WAIT);
     return () => window.clearTimeout(timer);

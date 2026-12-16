@@ -1,18 +1,20 @@
 import { useSyncExternalStore } from 'react';
 
 // Hash routes: #/ · #/note/<id> · #/settings — the back button closes the editor.
+// Any other #/… address is "not found"; a hash that isn't a path (e.g. #token=…) is the board.
 
 /** Event that moves the cursor into the quick-capture box. */
 export const FOCUS_CAPTURE = 'note-me:focus-capture';
 
-export type Route = { name: 'main'; noteId: string | null } | { name: 'settings'; noteId: null };
+export type Route = { name: 'main'; noteId: string | null } | { name: 'settings'; noteId: null } | { name: 'notfound'; noteId: null; path: string };
 
 function parse(hash: string): Route {
   const path = hash.replace(/^#/, '') || '/';
   const m = /^\/note\/([\w-]+)$/.exec(path);
   if (m) return { name: 'main', noteId: m[1]! };
   if (path === '/settings') return { name: 'settings', noteId: null };
-  return { name: 'main', noteId: null };
+  if (path === '/' || !path.startsWith('/')) return { name: 'main', noteId: null };
+  return { name: 'notfound', noteId: null, path };
 }
 
 let current = parse(location.hash);

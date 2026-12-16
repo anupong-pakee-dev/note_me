@@ -19,7 +19,7 @@ export interface Progress {
 export function deleteWithUndo(id: string): void {
   void trashNote(id);
   // A draggable card is easy to hit by mistake, so deleting is always undoable.
-  showToast(i18n.t('note.deleted'), { label: i18n.t('undo'), run: () => void restoreNote(id) });
+  showToast(i18n.t('note.deleted'), { action: { label: i18n.t('undo'), run: () => void restoreNote(id) } });
 }
 
 interface Props {

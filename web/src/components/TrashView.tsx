@@ -46,7 +46,7 @@ export function TrashView() {
                   className="chip"
                   onClick={() => {
                     void restoreNote(n.id);
-                    showToast(t('trash.restored'));
+                    showToast(t('trash.restored'), { kind: 'success' });
                   }}
                 >
                   {t('trash.restore')}
