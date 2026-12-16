@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CaptureBox } from './CaptureBox.tsx';
 import { SyncIndicator } from './SyncIndicator.tsx';
 import { NoteBoard, type Tab } from './NoteBoard.tsx';
 import { SearchResults } from './SearchResults.tsx';
-import { NoteEditor } from './NoteEditor.tsx';
 import { FOCUS_CAPTURE } from '../lib/route.ts';
 import { getAccount } from '../lib/prefs.ts';
 import { useLinkedApp } from '../lib/linkedApp.ts';
+
+// The editor (with the to-do list and budget section) is its own file, fetched right
+// after the board shows so the first note still opens at once.
+const loadEditor = () => import('./NoteEditor.tsx');
+const NoteEditor = lazy(() => loadEditor().then((m) => ({ default: m.NoteEditor })));
 
 /** Switch to the app that shares this account (single sign-on): no second sign-in. */
 function AppSwitch() {
@@ -26,6 +30,11 @@ function AppSwitch() {
 function AccountChip() {
   const { t } = useTranslation();
   const [account, setAccountState] = useState(getAccount);
+  useEffect(() => {
+    const idle = window.setTimeout(() => void loadEditor(), 300);
+    return () => window.clearTimeout(idle);
+  }, []);
+
   useEffect(() => {
     const update = () => setAccountState(getAccount());
     window.addEventListener('note-me:account', update);
@@ -116,7 +125,11 @@ export function MainPage({ noteId }: { noteId: string | null }) {
         <span aria-hidden="true">+</span>
       </button>
 
-      {noteId && <NoteEditor key={noteId} id={noteId} />}
+      {noteId && (
+        <Suspense fallback={null}>
+          <NoteEditor key={noteId} id={noteId} />
+        </Suspense>
+      )}
     </div>
   );
 }

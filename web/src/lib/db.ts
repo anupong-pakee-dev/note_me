@@ -41,20 +41,32 @@ const nameFor = (userId: string) => `note_me_${userId}`;
  */
 export let db: LocalDB = new LocalDB('note_me_signed_out');
 
+/** The open in progress, so a second call for the same account waits for it instead of closing it. */
+let opening: { name: string; done: Promise<void> } | null = null;
+
 /** Opens the database of this account (called at sign-in and at start-up). */
-export async function openUserDb(userId: string): Promise<void> {
+export function openUserDb(userId: string): Promise<void> {
   const name = nameFor(userId);
-  if (db.name === name && db.isOpen()) return;
+  if (db.name === name && db.isOpen()) return Promise.resolve();
+  if (opening?.name === name) return opening.done;
   db.close();
   db = new LocalDB(name);
-  await db.open();
-  syncState.inflightMax = 0;
-  await adoptLegacyDb();
-  notifyChange();
+  const target = db;
+  const done = (async () => {
+    await target.open();
+    syncState.inflightMax = 0;
+    await adoptLegacyDb();
+    notifyChange();
+  })().finally(() => {
+    if (opening?.done === done) opening = null;
+  });
+  opening = { name, done };
+  return done;
 }
 
 /** Closes the current database; nothing can read it until that account signs in again. */
 export function closeUserDb(): void {
+  opening = null;
   db.close();
   db = new LocalDB('note_me_signed_out');
   syncState.inflightMax = 0;
