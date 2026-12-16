@@ -7,6 +7,7 @@ import { startSync, stopSync } from './lib/sync.ts';
 import { closeUserDb, openUserDb, requestPersistentStorage } from './lib/db.ts';
 import { api } from './lib/api.ts';
 import { useRoute, navigate, usePath, goPath, FOCUS_CAPTURE } from './lib/route.ts';
+import { NotFound } from './components/NotFound.tsx';
 import { captureSsoRequest, ssoRequest, SSO_PATH } from './lib/sso.ts';
 
 // Pages that are not the notes board load on demand (the service worker still keeps them for offline use).
@@ -25,6 +26,8 @@ const PUBLIC_PATHS: Record<string, AuthMode> = {
   '/reset-password': 'reset',
   '/privacy': 'privacy',
 };
+/** Addresses that are the app itself, besides the sign-in pages above. */
+const KNOWN_PATHS = new Set(['/', '/index.html', SSO_PATH]);
 // Pages that work the same whether or not someone is signed in on this device.
 const ALWAYS_PUBLIC = new Set<AuthMode>(['verify', 'reset', 'privacy']);
 
@@ -75,6 +78,16 @@ export function App() {
   }
 
   const ssoNotice = path === SSO_PATH || !!ssoRequest();
+
+  // An address this app doesn't have (the server answers every path with the app).
+  if (!mode && !KNOWN_PATHS.has(path)) {
+    return (
+      <>
+        <NotFound address={path + location.search} onHome={() => goPath('/', true)} />
+        <Toasts />
+      </>
+    );
+  }
 
   if (mode && (ALWAYS_PUBLIC.has(mode) || !account)) {
     return (
@@ -149,6 +162,8 @@ function Shell() {
         <Suspense fallback={null}>
           <SettingsPage />
         </Suspense>
+      ) : route.name === 'notfound' ? (
+        <NotFound address={`#${route.path}`} onHome={() => navigate('/')} />
       ) : (
         <MainPage noteId={route.noteId} />
       )}

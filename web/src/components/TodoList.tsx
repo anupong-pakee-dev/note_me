@@ -44,7 +44,7 @@ export function TodoList({ noteId }: { noteId: string }) {
     void deleteItem(item.id);
     if (focusPrev) setFocusId(list[i - 1]?.id ?? list[i + 1]?.id ?? null);
     // Deleted items skip the trash; a short undo is offered instead (FR-7.5).
-    showToast(t('todo.itemDeleted'), { label: t('undo'), run: () => void undeleteItem(item.id) });
+    showToast(t('todo.itemDeleted'), { action: { label: t('undo'), run: () => void undeleteItem(item.id) } });
   }
 
   const row = (item: TodoItem) => (

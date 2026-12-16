@@ -316,5 +316,26 @@
     "goalPlan": "This to-do list is the savings plan for “{{name}}”",
     "goalProgress": "Saved {{saved}} / {{target}}",
     "itemRecorded": "Recorded in the budget app"
+  },
+  "toast": {
+    "kind": {
+      "success": "Done",
+      "error": "Something went wrong",
+      "warning": "Heads up",
+      "info": "For your information"
+    },
+    "close": "Close notice",
+    "offlineTitle": "You're offline",
+    "offline": "Keep writing as usual. Your notes sync by themselves when you're back online.",
+    "online": "Back online, syncing your notes",
+    "noteMissingTitle": "Note not found",
+    "noteMissing": "It may have been deleted, or it belongs to another account."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The page you're looking for may have drifted off on the wind like a sakura petal. Let's head back to your notes.",
+    "address": "Address opened",
+    "home": "Back to my notes",
+    "back": "Go back"
   }
 }

@@ -13,6 +13,7 @@ import { i18nReady } from './lib/i18n.ts';
 import './styles.css';
 import { App } from './App.tsx';
 import { SakuraScene } from './components/SakuraScene.tsx';
+import { ConnectionToasts } from './components/Toasts.tsx';
 
 await i18nReady;
 
@@ -20,5 +21,6 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <SakuraScene />
     <App />
+    <ConnectionToasts />
   </StrictMode>,
 );

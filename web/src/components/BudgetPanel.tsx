@@ -305,7 +305,7 @@ export function BudgetPanel({
             if (kind === 'saving') await api('POST', '/linked/deposits', { ...source, ...input });
             else await api('POST', '/linked/entries', { ...source, type: kind, ...input });
             setSeed(null);
-            showToast(t('budget.saved', { name: app.name }));
+            showToast(t('budget.saved', { name: app.name }), { kind: 'success' });
             await load();
           }}
         />
