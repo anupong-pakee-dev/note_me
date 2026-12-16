@@ -1,23 +1,38 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import th from '../locales/th.json';
-import en from '../locales/en.json';
-import { loadPrefs } from './prefs.ts';
+import { loadPrefs, type Locale } from './prefs.ts';
 
-// Adding a language later = adding one more locale file here.
-void i18n.use(initReactI18next).init({
-  resources: { th: { translation: th }, en: { translation: en } },
-  lng: loadPrefs().locale,
-  fallbackLng: 'th',
-  interpolation: { escapeValue: false }, // React already escapes text
-});
+// Only the language in use is downloaded; the other loads when the person switches.
+// Adding a language later = adding one more entry here.
+const LOCALES: Record<Locale, () => Promise<{ default: Record<string, unknown> }>> = {
+  th: () => import('../locales/th.json'),
+  en: () => import('../locales/en.json'),
+};
 
-function syncLang(): void {
+async function ensureLocale(lng: Locale): Promise<void> {
+  if (i18n.hasResourceBundle(lng, 'translation')) return;
+  const { default: messages } = await LOCALES[lng]();
+  i18n.addResourceBundle(lng, 'translation', messages);
+}
+
+async function syncLang(): Promise<void> {
   const lng = loadPrefs().locale;
-  if (i18n.language !== lng) void i18n.changeLanguage(lng);
+  await ensureLocale(lng);
+  if (i18n.language !== lng) await i18n.changeLanguage(lng);
   document.documentElement.lang = lng;
 }
-syncLang();
-window.addEventListener('note-me:prefs', syncLang);
+
+/** Resolves once the current language's text is loaded; main.tsx waits for it before the first render. */
+export const i18nReady: Promise<void> = (async () => {
+  const lng = loadPrefs().locale;
+  await i18n.use(initReactI18next).init({
+    resources: {},
+    lng,
+    fallbackLng: lng,
+    interpolation: { escapeValue: false }, // React already escapes text
+  });
+  await syncLang();
+  window.addEventListener('note-me:prefs', () => void syncLang());
+})();
 
 export default i18n;

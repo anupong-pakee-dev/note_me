@@ -64,5 +64,27 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': `http://127.0.0.1:${apiPort}` },
   },
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    rolldownOptions: {
+      output: {
+        // Libraries in files of their own: they change rarely, so an app update leaves
+        // them cached, and no single file is too big.
+        codeSplitting: {
+          groups: [
+            {
+              name(id: string) {
+                if (!id.includes('node_modules')) return null;
+                if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'react';
+                if (/[\\/]node_modules[\\/](dexie|dexie-react-hooks)[\\/]/.test(id)) return 'dexie';
+                if (/[\\/]node_modules[\\/](i18next|react-i18next|html-parse-stringify|void-elements)[\\/]/.test(id)) return 'i18n';
+                if (/[\\/]node_modules[\\/]@dnd-kit[\\/]/.test(id)) return 'dnd-kit';
+                return null;
+              },
+            },
+          ],
+        },
+      },
+    },
+  },
 });

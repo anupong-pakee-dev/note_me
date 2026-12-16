@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react';
-import { AuthPages, type AuthMode, type SignInResult } from './components/AuthPages.tsx';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import type { AuthMode, SignInResult } from './components/AuthPages.tsx';
 import { MainPage } from './components/MainPage.tsx';
-import { SettingsPage } from './components/SettingsPage.tsx';
 import { Toasts } from './components/Toasts.tsx';
 import { getAccount, loadPrefs, matchesShortcut, savePrefs, setAccount, type Account } from './lib/prefs.ts';
 import { startSync, stopSync } from './lib/sync.ts';
 import { closeUserDb, openUserDb, requestPersistentStorage } from './lib/db.ts';
 import { api } from './lib/api.ts';
 import { useRoute, navigate, usePath, goPath, FOCUS_CAPTURE } from './lib/route.ts';
-import { SsoContinue } from './components/SsoContinue.tsx';
 import { captureSsoRequest, ssoRequest, SSO_PATH } from './lib/sso.ts';
+
+// Pages that are not the notes board load on demand (the service worker still keeps them for offline use).
+const AuthPages = lazy(() => import('./components/AuthPages.tsx').then((m) => ({ default: m.AuthPages })));
+const SettingsPage = lazy(() => import('./components/SettingsPage.tsx').then((m) => ({ default: m.SettingsPage })));
+const SsoContinue = lazy(() => import('./components/SsoContinue.tsx').then((m) => ({ default: m.SsoContinue })));
 
 captureSsoRequest();
 
@@ -35,7 +38,10 @@ export function App() {
   useEffect(() => {
     if (!account) return;
     let alive = true;
-    void openUserDb(account.id).then(() => alive && setReadyFor(account.id));
+    openUserDb(account.id).then(
+      () => alive && setReadyFor(account.id),
+      () => {}, // closed again before it finished opening (signed out meanwhile)
+    );
     return () => {
       alive = false;
     };
@@ -73,7 +79,9 @@ export function App() {
   if (mode && (ALWAYS_PUBLIC.has(mode) || !account)) {
     return (
       <>
-        <AuthPages mode={mode} onSignedIn={signedIn} />
+        <Suspense fallback={null}>
+          <AuthPages mode={mode} onSignedIn={signedIn} />
+        </Suspense>
         <Toasts />
       </>
     );
@@ -81,7 +89,9 @@ export function App() {
   if (!account) {
     return (
       <>
-        <AuthPages mode="login" onSignedIn={signedIn} ssoNotice={ssoNotice} />
+        <Suspense fallback={null}>
+          <AuthPages mode="login" onSignedIn={signedIn} ssoNotice={ssoNotice} />
+        </Suspense>
         <Toasts />
       </>
     );
@@ -94,7 +104,9 @@ export function App() {
   if (path === SSO_PATH) {
     return (
       <>
-        <SsoContinue />
+        <Suspense fallback={null}>
+          <SsoContinue />
+        </Suspense>
         <Toasts />
       </>
     );
@@ -133,7 +145,13 @@ function Shell() {
 
   return (
     <>
-      {route.name === 'settings' ? <SettingsPage /> : <MainPage noteId={route.noteId} />}
+      {route.name === 'settings' ? (
+        <Suspense fallback={null}>
+          <SettingsPage />
+        </Suspense>
+      ) : (
+        <MainPage noteId={route.noteId} />
+      )}
       <Toasts />
     </>
   );
