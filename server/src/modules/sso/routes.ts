@@ -1,10 +1,10 @@
 import { isIP } from 'node:net';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AppContext } from '../../context.ts';
-import { checkPassword, deviceFromUserAgent } from '../auth/routes.ts';
+import { checkPassword, deviceFromUserAgent, signInBrowser } from '../auth/routes.ts';
 
-/** Called by the other app's server with its client secret, not by a browser session. */
-export const PUBLIC_SSO_PATHS = ['/sso/token', '/sso/login', '/sso/session', '/sso/revoke', '/sso/notes'];
+/** Called by the other app's server with its client secret, or by the browser with a one-time code. */
+export const PUBLIC_SSO_PATHS = ['/sso/token', '/sso/login', '/sso/handoff', '/sso/enter', '/sso/session', '/sso/revoke', '/sso/notes'];
 
 const bodyOf = (req: FastifyRequest) => (req.body ?? {}) as Record<string, unknown>;
 
@@ -26,6 +26,9 @@ export function ssoRoutes(app: FastifyInstance, ctx: AppContext): void {
     const userId = await checkPassword(ctx, reply, ip, b.email, b.password);
     return sso.startSession(userId, typeof b.user_agent === 'string' ? deviceFromUserAgent(b.user_agent) : '', ip);
   });
+  app.post('/sso/handoff', async (req) => sso.handoff(bodyOf(req)));
+  // From the note_me page at /sso/enter, opened from the app where the person is signed in.
+  app.post('/sso/enter', async (req, reply) => signInBrowser(ctx, req, reply, await sso.enter(bodyOf(req))));
   app.post('/sso/session', async (req) => sso.session(bodyOf(req)));
   app.post('/sso/notes', async (req, reply) => {
     reply.code(201);

@@ -8,7 +8,9 @@ import { closeUserDb, openUserDb, requestPersistentStorage } from './lib/db.ts';
 import { api } from './lib/api.ts';
 import { useRoute, navigate, usePath, goPath, FOCUS_CAPTURE } from './lib/route.ts';
 import { NotFound } from './components/NotFound.tsx';
-import { captureSsoRequest, ssoRequest, SSO_PATH } from './lib/sso.ts';
+import { captureSsoRequest, clearSsoRequest, ssoRequest, SSO_PATH } from './lib/sso.ts';
+import { ENTER_PATH } from './lib/ssoEnter.ts';
+import { SsoEnter } from './components/SsoEnter.tsx';
 
 // Pages that are not the notes board load on demand (the service worker still keeps them for offline use).
 const AuthPages = lazy(() => import('./components/AuthPages.tsx').then((m) => ({ default: m.AuthPages })));
@@ -75,6 +77,20 @@ export function App() {
     // Another app asked for this sign-in: go back to finish it.
     const sso = ssoRequest();
     goPath(sso ? SSO_PATH + sso : '/', true);
+  }
+
+  // From the linked app, whether or not someone is signed in here: it may be another account.
+  if (path === ENTER_PATH) {
+    return (
+      <SsoEnter
+        onDone={(res, next) => {
+          clearSsoRequest();
+          if (res) signedIn(res);
+          else goPath('/', true);
+          navigate(next);
+        }}
+      />
+    );
   }
 
   const ssoNotice = path === SSO_PATH || !!ssoRequest();

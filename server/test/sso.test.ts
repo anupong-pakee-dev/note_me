@@ -129,6 +129,53 @@ test("the app's own sign-in page: password checked here, same account, throttled
   }
 });
 
+test('opening note_me from the app: signed in as the same person, once, only in the browser that asked', async () => {
+  const env = await setup({ env: SSO_ENV });
+  try {
+    const app = await signInClient(env, await login(env.app));
+    const handoff = (v: string, extra: Record<string, unknown> = {}) =>
+      anon(env.app, 'POST', '/sso/handoff', { client_id: CLIENT_ID, client_secret: SECRET, session_id: app.session_id, code_challenge: challengeOf(v), ...extra });
+    const enter = (code: string, v: string) =>
+      env.app.inject({ method: 'POST', url: '/api/v1/sso/enter', headers: { 'x-requested-with': 'note-me' }, payload: { code, code_verifier: v } });
+
+    const v = verifier();
+    const { code } = (await handoff(v)).body;
+    const ok = await enter(code, v);
+    assert.equal(ok.statusCode, 200, ok.body);
+    assert.equal(ok.json().user.id, env.userId);
+    const sid = ok.cookies.find((c) => c.name === 'sid')!;
+    assert.equal(sid.httpOnly, true);
+    const me = await env.app.inject({ method: 'GET', url: '/api/v1/account/me', cookies: { sid: sid.value } });
+    assert.equal(me.json().email, EMAIL);
+
+    const refused = async (c: string, ver: string) => {
+      const r = await enter(c, ver);
+      assert.equal(r.json().error.code, 'SSO_CODE_INVALID');
+      assert.equal(r.cookies.length, 0);
+    };
+    await refused(code, v); // used
+    await refused((await handoff(v)).body.code, verifier()); // another browser's
+    const late = (await handoff(v)).body.code;
+    await env.db.prepare('UPDATE sso_codes SET expires_at = ?').run(new Date(Date.now() - 1000).toISOString());
+    await refused(late, v);
+
+    // Codes for the two directions are not interchangeable.
+    const a = await authorize(await login(env.app), v);
+    await refused(new URL(a.body.redirect).searchParams.get('code')!, v);
+    const wrongWay = await anon(env.app, 'POST', '/sso/token', {
+      client_id: CLIENT_ID, client_secret: SECRET, code: (await handoff(v)).body.code, redirect_uri: 'note_me:enter', code_verifier: v,
+    });
+    assert.equal(wrongWay.body.error.code, 'SSO_CODE_INVALID');
+
+    assert.equal((await handoff(v, { client_secret: 'y'.repeat(40) })).status, 401);
+    assert.equal((await handoff(v, { code_challenge: 'short' })).status, 400);
+    await anon(env.app, 'POST', '/sso/revoke', { client_id: CLIENT_ID, client_secret: SECRET, session_id: app.session_id });
+    assert.equal((await handoff(v)).status, 401, 'signed out of the app: no way in');
+  } finally {
+    await env.close();
+  }
+});
+
 test('the app gets its own session: listed with the devices, checked by id, revoked on sign-out', async () => {
   const env = await setup({ env: SSO_ENV });
   try {

@@ -281,6 +281,7 @@
     "working": "Taking you back to the app that asked…",
     "retry": "Try again",
     "toNotes": "Go to my notes",
+    "entering": "Opening your notes…",
     "loginNotice": "Sign in with your note_me account and you'll be taken back to the app that asked (one account for both apps)"
   },
   "appSwitch": {

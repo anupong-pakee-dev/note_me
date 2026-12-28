@@ -69,28 +69,27 @@ export async function checkPassword(ctx: AppContext, reply: FastifyReply, ip: st
   return String(user.id);
 }
 
-export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
-  const { auth, rateLimiter, config } = ctx;
-  const cookieOpts = {
+/** Signs this browser in, with a fresh session every time (no session fixation). */
+export async function signInBrowser({ auth, config }: AppContext, req: FastifyRequest, reply: FastifyReply, userId: string, label?: unknown) {
+  const old = req.cookies[SESSION_COOKIE];
+  if (old) {
+    const s = await auth.validateSession(old);
+    if (s) await auth.revokeSession(s.user_id, s.id);
+  }
+  const deviceLabel = typeof label === 'string' && label.trim() ? label.trim() : deviceFromUserAgent(String(req.headers['user-agent'] ?? ''));
+  const { token, session } = await auth.createSession(userId, deviceLabel, req.ip);
+  reply.setCookie(SESSION_COOKIE, token, {
     path: '/',
     httpOnly: true,
     secure: config.cookieSecure,
-    sameSite: 'strict' as const,
+    sameSite: 'strict',
     maxAge: config.sessionDays * 86_400,
-  };
+  });
+  return { session: { id: session.id, device_label: session.device_label }, user: await auth.me(userId) };
+}
 
-  /** A fresh session on every sign-in (no session fixation). */
-  async function signIn(req: FastifyRequest, reply: FastifyReply, userId: string, label: unknown) {
-    const old = req.cookies[SESSION_COOKIE];
-    if (old) {
-      const s = await auth.validateSession(old);
-      if (s) await auth.revokeSession(s.user_id, s.id);
-    }
-    const deviceLabel = typeof label === 'string' && label.trim() ? label.trim() : deviceFromUserAgent(String(req.headers['user-agent'] ?? ''));
-    const { token, session } = await auth.createSession(userId, deviceLabel, req.ip);
-    reply.setCookie(SESSION_COOKIE, token, cookieOpts);
-    return { session: { id: session.id, device_label: session.device_label }, user: await auth.me(userId) };
-  }
+export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
+  const { auth, rateLimiter, config } = ctx;
 
   // ---- Public ----
 
@@ -127,12 +126,12 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.post('/auth/verify-email', async (req, reply) => {
     const b = bodyOf(req);
     const userId = await auth.confirmEmail(b.token, req.ip);
-    return signIn(req, reply, userId, b.device_label);
+    return signInBrowser(ctx, req, reply, userId, b.device_label);
   });
 
   app.post('/auth/login', async (req, reply) => {
     const b = bodyOf(req);
-    return signIn(req, reply, await checkPassword(ctx, reply, req.ip, b.email, b.password), b.device_label);
+    return signInBrowser(ctx, req, reply, await checkPassword(ctx, reply, req.ip, b.email, b.password), b.device_label);
   });
 
   app.post('/auth/forgot-password', async (req, reply) => {
