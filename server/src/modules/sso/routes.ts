@@ -22,7 +22,7 @@ export function ssoRoutes(app: FastifyInstance, ctx: AppContext): void {
     return sso.createNote(bodyOf(req));
   });
   app.post('/sso/revoke', async (req) => {
-    sso.revoke(bodyOf(req));
+    await sso.revoke(bodyOf(req));
     return { ok: true };
   });
 }

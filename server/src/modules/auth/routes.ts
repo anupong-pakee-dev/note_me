@@ -60,16 +60,16 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
   };
 
   /** A fresh session on every sign-in (no session fixation). */
-  function signIn(req: FastifyRequest, reply: FastifyReply, userId: string, label: unknown) {
+  async function signIn(req: FastifyRequest, reply: FastifyReply, userId: string, label: unknown) {
     const old = req.cookies[SESSION_COOKIE];
     if (old) {
-      const s = auth.validateSession(old);
-      if (s) auth.revokeSession(s.user_id, s.id);
+      const s = await auth.validateSession(old);
+      if (s) await auth.revokeSession(s.user_id, s.id);
     }
     const deviceLabel = typeof label === 'string' && label.trim() ? label.trim() : deviceFromUserAgent(String(req.headers['user-agent'] ?? ''));
-    const { token, session } = auth.createSession(userId, deviceLabel, req.ip);
+    const { token, session } = await auth.createSession(userId, deviceLabel, req.ip);
     reply.setCookie(SESSION_COOKIE, token, cookieOpts);
-    return { session: { id: session.id, device_label: session.device_label }, user: auth.me(userId) };
+    return { session: { id: session.id, device_label: session.device_label }, user: await auth.me(userId) };
   }
 
   // ---- Public ----
@@ -84,36 +84,36 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.post('/auth/register', async (req, reply) => {
     const b = bodyOf(req);
     const email = auth.normalizeEmail(b.email);
-    const wait = rateLimiter.retryAfterMs('register', req.ip, email);
+    const wait = await rateLimiter.retryAfterMs('register', req.ip, email);
     if (wait > 0) throttled(reply, wait);
     await checkCaptcha(ctx, b.captcha_token, req.ip);
     // Counted once the request is valid: that is when a password is hashed and a mail is sent.
     await auth.register({ ...b, email: b.email, password: b.password, locale: requestLocale(req, b) }, req.ip);
-    rateLimiter.record('register', req.ip, email, true);
+    await rateLimiter.record('register', req.ip, email, true);
     reply.code(202);
     return { ok: true };
   });
 
   app.post('/auth/resend-verification', async (req, reply) => {
     const email = auth.normalizeEmail(bodyOf(req).email);
-    const wait = rateLimiter.retryAfterMs('resend', req.ip, email);
+    const wait = await rateLimiter.retryAfterMs('resend', req.ip, email);
     if (wait > 0) throttled(reply, wait);
-    rateLimiter.record('resend', req.ip, email, true);
-    auth.resendVerification(email);
+    await rateLimiter.record('resend', req.ip, email, true);
+    await auth.resendVerification(email);
     reply.code(202);
     return { ok: true };
   });
 
   app.post('/auth/verify-email', async (req, reply) => {
     const b = bodyOf(req);
-    const userId = auth.confirmEmail(b.token, req.ip);
+    const userId = await auth.confirmEmail(b.token, req.ip);
     return signIn(req, reply, userId, b.device_label);
   });
 
   app.post('/auth/login', async (req, reply) => {
     const b = bodyOf(req);
     const email = auth.normalizeEmail(b.email);
-    const wait = rateLimiter.loginRetryAfterMs(req.ip, email);
+    const wait = await rateLimiter.loginRetryAfterMs(req.ip, email);
     if (wait > 0) throttled(reply, wait);
     let user;
     try {
@@ -121,20 +121,20 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
     } catch (err) {
       // Unconfirmed or suspended means the password was right: not a failure to throttle.
       const passwordWasRight = err instanceof AppError && err.status === 403;
-      rateLimiter.record('login', req.ip, email, passwordWasRight);
-      if (!passwordWasRight) auth.audit(null, 'login.failed', req.ip);
+      await rateLimiter.record('login', req.ip, email, passwordWasRight);
+      if (!passwordWasRight) await auth.audit(null, 'login.failed', req.ip);
       throw err;
     }
-    rateLimiter.record('login', req.ip, email, true);
+    await rateLimiter.record('login', req.ip, email, true);
     return signIn(req, reply, String(user.id), b.device_label);
   });
 
   app.post('/auth/forgot-password', async (req, reply) => {
     const email = auth.normalizeEmail(bodyOf(req).email);
-    const wait = rateLimiter.retryAfterMs('forgot', req.ip, email);
+    const wait = await rateLimiter.retryAfterMs('forgot', req.ip, email);
     if (wait > 0) throttled(reply, wait);
-    rateLimiter.record('forgot', req.ip, email, true);
-    auth.forgotPassword(email, req.ip);
+    await rateLimiter.record('forgot', req.ip, email, true);
+    await auth.forgotPassword(email, req.ip);
     reply.code(202);
     return { ok: true };
   });
@@ -142,7 +142,7 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.post('/auth/reset-password', async (req, reply) => {
     const b = bodyOf(req);
     // Guessing tokens is pointless (256 bits), but the endpoint is throttled like the others.
-    const wait = rateLimiter.retryAfterMs('forgot', req.ip, null);
+    const wait = await rateLimiter.retryAfterMs('forgot', req.ip, null);
     if (wait > 0) throttled(reply, wait);
     await auth.resetPassword(b.token, b.new_password, req.ip);
     return { ok: true };
@@ -151,20 +151,20 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
   // ---- Signed in ----
 
   app.post('/auth/logout', async (req, reply) => {
-    auth.revokeSession(req.session!.user_id, req.session!.id);
+    await auth.revokeSession(req.session!.user_id, req.session!.id);
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return { ok: true };
   });
 
-  app.get('/account/me', async (req) => ({ session_id: req.session!.id, ...auth.me(req.session!.user_id) }));
+  app.get('/account/me', async (req) => ({ session_id: req.session!.id, ...await auth.me(req.session!.user_id) }));
 
   app.patch('/account/profile', async (req) => {
-    auth.updateProfile(req.session!.user_id, bodyOf(req));
+    await auth.updateProfile(req.session!.user_id, bodyOf(req));
     return auth.me(req.session!.user_id);
   });
 
   app.patch('/account/settings', async (req) => {
-    auth.updateSettings(req.session!.user_id, bodyOf(req));
+    await auth.updateSettings(req.session!.user_id, bodyOf(req));
     return auth.me(req.session!.user_id);
   });
 
@@ -182,17 +182,17 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
   });
 
   app.get('/account/sessions', async (req) => ({
-    sessions: auth.listSessions(req.session!.user_id).map((s) => ({ ...s, current: s.id === req.session!.id })),
+    sessions: (await auth.listSessions(req.session!.user_id)).map((s) => ({ ...s, current: s.id === req.session!.id })),
   }));
 
   app.delete('/account/sessions/:id', async (req) => {
     const { id } = req.params as { id: string };
-    if (!auth.revokeSession(req.session!.user_id, id)) throw new AppError(404, 'NOT_FOUND');
+    if (!await auth.revokeSession(req.session!.user_id, id)) throw new AppError(404, 'NOT_FOUND');
     return { ok: true };
   });
 
   /** Signs out every other device (the current one stays signed in). */
-  app.delete('/account/sessions', async (req) => ({ revoked: auth.revokeOtherSessions(req.session!.user_id, req.session!.id) }));
+  app.delete('/account/sessions', async (req) => ({ revoked: await auth.revokeOtherSessions(req.session!.user_id, req.session!.id) }));
 
   app.delete('/account', async (req, reply) => {
     await auth.deleteAccount(req.session!.user_id, bodyOf(req).password, req.ip);

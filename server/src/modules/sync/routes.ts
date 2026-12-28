@@ -6,7 +6,7 @@ import type { AppContext } from '../../context.ts';
 export function syncRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.post('/sync/push', { bodyLimit: 60 * 1024 * 1024 }, async (req) => {
     const b = (req.body ?? {}) as { mutations?: unknown };
-    return { results: ctx.notes.forUser(req.session!.user_id).push(b.mutations as never) };
+    return { results: await ctx.notes.forUser(req.session!.user_id).push(b.mutations as never) };
   });
 
   app.get('/sync/pull', async (req) => {

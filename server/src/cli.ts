@@ -1,14 +1,14 @@
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { loadConfig } from './config.ts';
 import { openDb } from './db/index.ts';
 import { migrate, rollback } from './db/migrate.ts';
 import { createAuthService } from './modules/auth/service.ts';
 import { createMailer, createTransport } from './core/mailer.ts';
-import { PLACEHOLDER_EMAIL } from './db/migrations/002_multi_user.ts';
 import { PASSWORD_MIN, passwordProblem } from './modules/auth/password.ts';
-import { createSearchService } from './modules/search/service.ts';
-import { EventBus } from './core/events.ts';
-import { listBackups, restoreBackup, runBackup } from './modules/data/backup.ts';
+import { listBackups, readBackup, restoreBackup, runBackup } from './modules/data/backup.ts';
+import { importSqlite } from './modules/data/importSqlite.ts';
 import { AppError } from './core/errors.ts';
 
 const HELP = `note_me — คำสั่งดูแลระบบ (server CLI)
@@ -29,8 +29,8 @@ const HELP = `note_me — คำสั่งดูแลระบบ (server CLI
   backup                                                   สำรองข้อมูลทันที
   backup-status                                            สถานะการสำรองล่าสุดและไฟล์สำรอง
   list-backups                                             แสดงไฟล์สำรอง
-  restore <file> [--yes]                                   กู้คืนจากไฟล์สำรอง (ต้องหยุดเซิร์ฟเวอร์ก่อน)
-  rebuild-search                                           สร้างดัชนีค้นหาใหม่
+  restore <file> [--yes]                                   กู้คืนจากไฟล์สำรอง ทับข้อมูลทั้งหมด (ต้องหยุดเซิร์ฟเวอร์ก่อน)
+  import-sqlite <file>                                     ย้ายบัญชีและโน้ตจากฐานข้อมูล SQLite เดิม (เวอร์ชัน 1.0) เข้าฐานข้อมูลที่ยังว่าง
   send-mail                                                ส่งอีเมลที่ค้างในคิวทันที
 `;
 
@@ -101,34 +101,20 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
 
-  if (cmd === 'restore') {
-    const file = rest.find((a) => !a.startsWith('--'));
-    if (!file || !fs.existsSync(file)) throw new Error('ระบุไฟล์สำรองที่มีอยู่จริง: restore <file>');
-    if (!flag('--yes')) {
-      console.log(`จะกู้คืน ${file}\nทับฐานข้อมูล ${config.dbPath}\n(ฐานข้อมูลเดิมจะถูกเก็บไว้เป็น *.before-restore-*)\nหยุดเซิร์ฟเวอร์ก่อน แล้วรันซ้ำพร้อม --yes เพื่อยืนยัน`);
-      return;
-    }
-    const r = restoreBackup(file, config.dbPath, config.backup.encryptionKey);
-    const db = openDb(config.dbPath);
-    migrate(db);
-    createSearchService(db, new EventBus()).rebuild();
-    db.close();
-    console.log(`กู้คืนสำเร็จ: ${r.notes} โน้ต${r.previous ? `\nฐานข้อมูลเดิม: ${r.previous}` : ''}`);
-    return;
-  }
-
-  const db = openDb(config.dbPath);
+  /** Shown before and after anything that touches all data (never the password in the address). */
+  const target = config.databaseUrl ? `PostgreSQL ${new URL(config.databaseUrl).host}` : String(config.pgliteDir);
+  const db = await openDb(config);
   try {
     if (cmd === 'migrate') {
-      const ran = migrate(db);
+      const ran = await migrate(db);
       console.log(ran.length ? `applied: ${ran.join(', ')}` : 'up to date');
       return;
     }
     if (cmd === 'rollback') {
-      console.log(`rolled back: ${rollback(db, Number(rest[0] ?? 1)).join(', ') || 'nothing'}`);
+      console.log(`rolled back: ${(await rollback(db, Number(rest[0] ?? 1))).join(', ') || 'nothing'}`);
       return;
     }
-    migrate(db);
+    await migrate(db);
     const mailer = createMailer(db, createTransport(config.mail.transport, config.mail.from, (m) => console.log(m)));
     const auth = createAuthService(db, mailer, {
       sessionDays: config.sessionDays,
@@ -151,49 +137,46 @@ async function main(argv: string[]): Promise<void> {
         break;
       }
       case 'list-users': {
-        const users = auth.listUsers();
+        const users = await auth.listUsers();
         if (!users.length) console.log('ยังไม่มีผู้ใช้');
         for (const u of users) {
           const state = u.status === 'suspended' ? 'ระงับ' : u.email_verified_at ? 'ใช้งาน' : 'ยังไม่ยืนยัน';
           console.log(`${u.email}\t${state}\tโน้ต ${u.notes}\tสมัคร ${String(u.created_at).slice(0, 10)}\tใช้ล่าสุด ${u.last_seen ? String(u.last_seen).slice(0, 10) : '-'}`);
         }
-        if (users.some((u) => u.email === PLACEHOLDER_EMAIL)) {
-          console.log(`\nบัญชี ${PLACEHOLDER_EMAIL} มาจากเวอร์ชันผู้ใช้คนเดียว ตั้งอีเมลจริงด้วย: set-email ${PLACEHOLDER_EMAIL} <อีเมลของคุณ>`);
-        }
         break;
       }
       case 'suspend':
-        auth.setStatus(needEmail(), 'suspended');
+        await auth.setStatus(needEmail(), 'suspended');
         console.log('ระงับบัญชีแล้ว และออกจากระบบทุกอุปกรณ์');
         break;
       case 'unsuspend':
-        auth.setStatus(needEmail(), 'active');
+        await auth.setStatus(needEmail(), 'active');
         console.log('เปิดบัญชีแล้ว');
         break;
       case 'reset-password': {
         const email = needEmail();
-        const user = auth.findUser(email);
+        const user = await auth.findUser(email);
         await auth.adminResetPassword(email, await askNewPassword(flag('--password-stdin'), String(user.email)));
         console.log('ตั้งรหัสผ่านใหม่แล้ว และออกจากระบบทุกอุปกรณ์');
         break;
       }
       case 'set-email':
-        auth.adminSetEmail(needEmail(0), needEmail(1));
+        await auth.adminSetEmail(needEmail(0), needEmail(1));
         console.log('เปลี่ยนอีเมลแล้ว');
         break;
       case 'delete-user': {
         const email = needEmail();
-        const user = auth.findUser(email);
+        const user = await auth.findUser(email);
         if (!flag('--yes')) {
           console.log(`จะลบบัญชี ${user.email} และข้อมูลทั้งหมดถาวร รันซ้ำพร้อม --yes เพื่อยืนยัน`);
           break;
         }
-        auth.adminDeleteUser(email);
+        await auth.adminDeleteUser(email);
         console.log('ลบบัญชีแล้ว');
         break;
       }
       case 'create-invite': {
-        const inv = auth.createInvite(Number(option('--days') ?? 7));
+        const inv = await auth.createInvite(Number(option('--days') ?? 7));
         console.log(`รหัสเชิญ: ${inv.code}\nใช้ได้ครั้งเดียว หมดอายุ ${inv.expires_at}`);
         if (config.registrationMode !== 'invite') console.log(`(ตอนนี้ REGISTRATION_MODE=${config.registrationMode} รหัสเชิญจะใช้ได้เมื่อเป็น invite)`);
         break;
@@ -202,7 +185,7 @@ async function main(argv: string[]): Promise<void> {
         console.log(await mailer.flush());
         break;
       case 'backup-status': {
-        const run = db.prepare("SELECT * FROM job_runs WHERE name = 'backup'").get() as Record<string, unknown> | undefined;
+        const run = await db.prepare("SELECT * FROM job_runs WHERE name = 'backup'").get() as Record<string, unknown> | undefined;
         console.log(`สำรองล่าสุด: ${run ? `${run.last_run_at} (${run.last_status}) ${run.detail}` : 'ยังไม่เคย'}`);
         console.log(`เข้ารหัส: ${config.backup.encryptionKey ? 'ใช่' : 'ไม่ (ควรตั้ง BACKUP_ENCRYPTION_KEY)'}`);
         console.log(`คัดลอกออกนอกเครื่อง: ${config.backup.command ? 'ตั้งค่าแล้ว' : 'ยังไม่ได้ตั้ง BACKUP_COMMAND'}`);
@@ -215,19 +198,42 @@ async function main(argv: string[]): Promise<void> {
       case 'list-backups':
         for (const f of listBackups(config.backup.dir)) console.log(`${f.name}\t${(f.size / 1024).toFixed(0)} KB`);
         break;
-      case 'rebuild-search':
-        console.log(`indexed ${createSearchService(db, new EventBus()).rebuild()} notes`);
+      case 'restore': {
+        const file = args[0];
+        if (!file || !fs.existsSync(file)) throw new Error('ระบุไฟล์สำรองที่มีอยู่จริง: restore <file>');
+        if (!flag('--yes')) {
+          console.log(`จะกู้คืน ${file}\nทับข้อมูลทั้งหมดใน ${target}\n(ข้อมูลเดิมจะถูกสำรองไว้เป็น before-restore-* ใน ${config.backup.dir})\nหยุดเซิร์ฟเวอร์ก่อน แล้วรันซ้ำพร้อม --yes เพื่อยืนยัน`);
+          break;
+        }
+        const r = await restoreBackup(db, file, config.backup);
+        console.log(`กู้คืนสำเร็จ: ${r.notes} โน้ต${r.previous ? `\nข้อมูลเดิม: ${r.previous}` : ''}`);
         break;
+      }
+      case 'import-sqlite': {
+        const file = args[0];
+        if (!file || !fs.existsSync(file)) throw new Error('ระบุไฟล์ฐานข้อมูลเดิม: import-sqlite data/notes.db');
+        // An encrypted backup of version 1.0 is decrypted to a temporary file first.
+        const tmp = file.endsWith('.enc') ? fs.mkdtempSync(path.join(os.tmpdir(), 'note-me-')) : null;
+        try {
+          const plain = tmp ? path.join(tmp, 'notes.db') : file;
+          if (tmp) fs.writeFileSync(plain, readBackup(file, config.backup.encryptionKey), { mode: 0o600 });
+          const r = await importSqlite(db, plain);
+          console.log(`ย้ายเข้า ${target} แล้ว: ${r.users} บัญชี ${r.notes} โน้ต ${r.items} รายการ to-do (รหัสผ่านเดิมใช้ได้ ต้องเข้าสู่ระบบใหม่)`);
+        } finally {
+          if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+        }
+        break;
+      }
       default:
         console.log(HELP);
         process.exitCode = 1;
     }
   } finally {
-    db.close();
+    await db.close();
   }
 }
 
-main(process.argv.slice(2)).catch((err) => {
+await main(process.argv.slice(2)).catch((err) => {
   console.error(err instanceof AppError ? `${err.code} ${JSON.stringify(err.fields)}` : err instanceof Error ? err.message : err);
   process.exit(1);
 });

@@ -88,7 +88,7 @@ test('code exchange: secret, PKCE verifier, return address and single use are al
     // Expired code
     const v3 = verifier();
     const code3 = new URL((await authorize(api, v3)).body.redirect).searchParams.get('code');
-    env.db.prepare('UPDATE sso_codes SET expires_at = ?').run(new Date(Date.now() - 1000).toISOString());
+    await env.db.prepare('UPDATE sso_codes SET expires_at = ?').run(new Date(Date.now() - 1000).toISOString());
     assert.equal((await anon(env.app, 'POST', '/sso/token', { ...body, code: code3, code_verifier: v3 })).body.error.code, 'SSO_CODE_INVALID');
   } finally {
     await env.close();
@@ -139,7 +139,7 @@ test('suspension, a password change and revoking the device all end the app sess
 
     const api2 = await login(env.app, '10.0.0.2', 'owner@example.com', 'another long passphrase');
     const c = await signInClient(env, api2);
-    env.ctx.auth.setStatus('owner@example.com', 'suspended');
+    await env.ctx.auth.setStatus('owner@example.com', 'suspended');
     assert.equal((await check(c.session_id)).body.active, false);
   } finally {
     await env.close();

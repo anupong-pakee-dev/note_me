@@ -78,7 +78,7 @@ test('sign-up with a taken e-mail answers exactly like a new one and warns the o
     assert.equal(taken.status, fresh.status);
     assert.deepEqual(taken.body, fresh.body);
     assert.equal((await env.lastMail(EMAIL))?.template, 'account_exists');
-    assert.equal(Number((env.db.prepare('SELECT COUNT(*) n FROM users WHERE email = ?').get(EMAIL) as any).n), 1);
+    assert.equal(Number((await env.db.prepare('SELECT COUNT(*) n FROM users WHERE email = ?').get(EMAIL) as any).n), 1);
     // the owner's password is unchanged
     await login(env.app);
   } finally {
@@ -100,7 +100,7 @@ test('registration modes: closed refuses, invite needs a single-use code', async
   try {
     const none = await anon(inv.app, 'POST', '/auth/register', { email: 'a@example.com', password: NEW_PW, accept_terms: true });
     assert.equal(none.body.error.code, 'INVITE_INVALID');
-    const { code } = inv.ctx.auth.createInvite();
+    const { code } = await inv.ctx.auth.createInvite();
     const ok = await anon(inv.app, 'POST', '/auth/register', { email: 'a@example.com', password: NEW_PW, accept_terms: true, invite_code: code });
     assert.equal(ok.status, 202);
     const again = await anon(inv.app, 'POST', '/auth/register', { email: 'b@example.com', password: NEW_PW, accept_terms: true, invite_code: code }, '10.9.9.7');
@@ -136,7 +136,7 @@ test('forgot password: same answer for any e-mail; link resets once and signs ou
     // expired links do not work
     await anon(env.app, 'POST', '/auth/forgot-password', { email: EMAIL });
     const t2 = tokenFrom((await env.lastMail(EMAIL))!.text);
-    env.db.exec("UPDATE email_tokens SET expires_at = '2000-01-01T00:00:00.000Z'");
+    await env.db.exec("UPDATE email_tokens SET expires_at = '2000-01-01T00:00:00.000Z'");
     assert.equal((await anon(env.app, 'POST', '/auth/reset-password', { token: t2, new_password: 'yet another passphrase' })).body.error.code, 'TOKEN_INVALID');
   } finally {
     await env.close();
@@ -193,7 +193,7 @@ test('wrong password and unknown e-mail give the same answer; rate limit delays 
     // another IP is unaffected (per-e-mail limit has more free tries)
     assert.equal((await attempt(EMAIL, PASSWORD, '5.6.7.8')).status, 200);
     // after the delay passes, the owner can sign in again
-    env.db.exec("UPDATE auth_attempts SET attempted_at = '2000-01-01T00:00:00.000Z'");
+    await env.db.exec("UPDATE auth_attempts SET attempted_at = '2000-01-01T00:00:00.000Z'");
     assert.equal((await attempt(EMAIL, PASSWORD)).status, 200);
 
     // per-e-mail: failures from many IPs slow down guesses at one account
@@ -268,11 +268,11 @@ test('suspended account: existing sessions stop at once, sign-in refused', async
   const env = await setup();
   try {
     const api = await login(env.app);
-    env.ctx.auth.setStatus(EMAIL, 'suspended');
+    await env.ctx.auth.setStatus(EMAIL, 'suspended');
     assert.equal((await api('GET', '/account/me')).status, 401);
     const r = await anon(env.app, 'POST', '/auth/login', { email: EMAIL, password: PASSWORD });
     assert.equal(r.body.error.code, 'ACCOUNT_SUSPENDED');
-    env.ctx.auth.setStatus(EMAIL, 'active');
+    await env.ctx.auth.setStatus(EMAIL, 'active');
     await login(env.app);
   } finally {
     await env.close();
@@ -283,10 +283,10 @@ test('unconfirmed accounts are removed after UNVERIFIED_DAYS', async () => {
   const env = await setup();
   try {
     await anon(env.app, 'POST', '/auth/register', { email: 'late@example.com', password: NEW_PW, accept_terms: true });
-    assert.match(env.ctx.auth.cleanup(), /unverified=0/);
-    assert.match(env.ctx.auth.cleanup(new Date(Date.now() + 8 * 86_400_000)), /unverified=1/);
-    assert.equal(env.db.prepare("SELECT 1 FROM users WHERE email = 'late@example.com'").get(), undefined);
-    assert.ok(env.db.prepare('SELECT 1 FROM users WHERE email = ?').get(EMAIL)); // confirmed accounts stay
+    assert.match(await env.ctx.auth.cleanup(), /unverified=0/);
+    assert.match(await env.ctx.auth.cleanup(new Date(Date.now() + 8 * 86_400_000)), /unverified=1/);
+    assert.equal(await env.db.prepare("SELECT 1 FROM users WHERE email = 'late@example.com'").get(), undefined);
+    assert.ok(await env.db.prepare('SELECT 1 FROM users WHERE email = ?').get(EMAIL)); // confirmed accounts stay
   } finally {
     await env.close();
   }

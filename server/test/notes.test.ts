@@ -121,10 +121,10 @@ test('trash: delete, restore at the same place, purge, empty, and expiry after 3
 
     // expiry: the scheduled job removes notes deleted more than 30 days ago, with their items
     await api('DELETE', `/notes/${b}`);
-    env.db.prepare('UPDATE notes SET deleted_at = ? WHERE id = ?').run(new Date(Date.now() - 31 * 86_400_000).toISOString(), b);
-    env.ctx.notes.purgeExpired();
+    await env.db.prepare('UPDATE notes SET deleted_at = ? WHERE id = ?').run(new Date(Date.now() - 31 * 86_400_000).toISOString(), b);
+    await env.ctx.notes.purgeExpired();
     assert.equal((await api('GET', `/notes/${b}`)).status, 404);
-    assert.equal((env.db.prepare('SELECT COUNT(*) n FROM todo_items WHERE note_id = ?').get(b) as any).n, 0);
+    assert.equal((await env.db.prepare('SELECT COUNT(*) n FROM todo_items WHERE note_id = ?').get(b) as any).n, 0);
     const pulled = (await api('GET', '/sync/pull?cursor=0')).body;
     assert.ok(pulled.purged.some((p: any) => p.table === 'notes' && p.id === b));
     assert.ok(pulled.purged.some((p: any) => p.table === 'items'));

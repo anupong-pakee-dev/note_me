@@ -28,10 +28,41 @@ export interface TestEnv {
   close: () => Promise<void>;
 }
 
+/** Embedded databases of finished tests, emptied for the next one: starting one takes far longer. */
+const idle: DB[] = [];
+
+/** An empty database: embedded, or a new one on the server at TEST_DATABASE_URL (the driver used in production). */
+async function testDb(): Promise<{ db: DB; release: () => Promise<void> }> {
+  const server = process.env.TEST_DATABASE_URL;
+  if (server) {
+    const url = new URL(server);
+    url.pathname = `/note_me_test_${crypto.randomUUID().replaceAll('-', '')}`;
+    const name = url.pathname.slice(1);
+    const admin = await openDb({ databaseUrl: server });
+    await admin.exec(`CREATE DATABASE ${name}`);
+    const db = await openDb({ databaseUrl: url.toString() });
+    return {
+      db,
+      async release() {
+        await db.close();
+        await admin.exec(`DROP DATABASE ${name}`);
+        await admin.close();
+      },
+    };
+  }
+  const db = idle.pop() ?? (await openDb({}));
+  return {
+    db,
+    async release() {
+      await db.exec('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+      idle.push(db);
+    },
+  };
+}
+
 export async function setup(opts: { user?: boolean; env?: Record<string, string>; fetch?: typeof fetch } = {}): Promise<TestEnv> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'note-me-test-'));
   const config = loadConfig({
-    DB_PATH: path.join(dir, 'notes.db'),
     BACKUP_DIR: path.join(dir, 'backups'),
     WEB_DIST: path.join(dir, 'no-web'),
     COOKIE_SECURE: 'false',
@@ -39,10 +70,10 @@ export async function setup(opts: { user?: boolean; env?: Record<string, string>
     APP_URL: 'https://notes.test',
     ...opts.env,
   });
-  const db = openDb(config.dbPath);
-  migrate(db);
+  const { db, release } = await testDb();
+  await migrate(db);
   const mails: SentMail[] = [];
-  const ctx = createContext(config, db, () => {}, { transport: async (m) => void mails.push(m), fetch: opts.fetch });
+  const ctx = await createContext(config, db, () => {}, { transport: async (m) => void mails.push(m), fetch: opts.fetch });
   const userId = opts.user !== false ? await ctx.auth.adminCreateUser(EMAIL, PASSWORD) : '';
   const app = await buildApp(ctx);
   return {
@@ -53,7 +84,7 @@ export async function setup(opts: { user?: boolean; env?: Record<string, string>
     },
     async close() {
       await app.close();
-      db.close();
+      await release();
       fs.rmSync(dir, { recursive: true, force: true });
     },
   };

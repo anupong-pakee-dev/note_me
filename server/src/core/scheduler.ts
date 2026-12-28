@@ -33,8 +33,8 @@ export class Scheduler {
     this.jobs.set(job.name, job);
   }
 
-  lastRun(name: string): Row | undefined {
-    return this.db.prepare('SELECT * FROM job_runs WHERE name = ?').get(name) as Row | undefined;
+  async lastRun(name: string): Promise<Row | undefined> {
+    return await this.db.prepare('SELECT * FROM job_runs WHERE name = ?').get(name) as Row | undefined;
   }
 
   async runNow(name: string): Promise<void> {
@@ -52,7 +52,7 @@ export class Scheduler {
     } finally {
       this.running.delete(name);
     }
-    this.db
+    await this.db
       .prepare(
         `INSERT INTO job_runs (name, last_run_at, last_status, detail) VALUES (?, ?, ?, ?)
          ON CONFLICT (name) DO UPDATE SET last_run_at = excluded.last_run_at, last_status = excluded.last_status, detail = excluded.detail`,
@@ -62,12 +62,13 @@ export class Scheduler {
 
   async tick(now = new Date()): Promise<void> {
     for (const job of this.jobs.values()) {
-      const row = this.lastRun(job.name);
+      const row = await this.lastRun(job.name);
       const last = row ? new Date(String(row.last_run_at)) : null;
       if (job.isDue(last, now)) await this.runNow(job.name);
     }
   }
 
+  /** Runs what is due every minute; where no process stays up (Vercel) tick() is called instead. */
   start(intervalMs = 60_000): void {
     this.stop();
     void this.tick();
