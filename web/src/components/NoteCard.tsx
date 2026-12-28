@@ -9,6 +9,7 @@ import { openNote } from '../lib/route.ts';
 import { showToast } from '../lib/toast.ts';
 import { formatDateTime } from '../lib/dates.ts';
 import i18n from '../lib/i18n.ts';
+import { Icon } from './Icon.tsx';
 
 export interface Progress {
   done: number;
@@ -59,17 +60,7 @@ export function NoteCard({ note, progress, canReorder, isFirst, isLast, onMove }
       onClick={() => openNote(note.id)}
     >
       <CardBody note={note} progress={progress} />
-      <footer className="card-foot" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-        {note.status === 'inbox' ? (
-          <>
-            <span className="muted small">{formatDateTime(note.created_at, i18n.language)}</span>
-            <button type="button" className="chip" onClick={() => void moveToActive(note.id)}>
-              {t('note.moveToAll')} →
-            </button>
-          </>
-        ) : (
-          <span />
-        )}
+      <div className="card-corner" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         <CardMenu
           items={[
             { label: t('note.open'), run: () => openNote(note.id) },
@@ -78,7 +69,23 @@ export function NoteCard({ note, progress, canReorder, isFirst, isLast, onMove }
             { label: t('note.delete'), run: () => deleteWithUndo(note.id), danger: true },
           ]}
         />
-      </footer>
+      </div>
+      {note.status === 'inbox' && (
+        <footer className="card-foot" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <span className="muted small">{formatDateTime(note.created_at, i18n.language)}</span>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => {
+              void moveToActive(note.id);
+              showToast(t('note.movedToAll'), { kind: 'success' });
+            }}
+          >
+            <Icon name="notes" size={16} />
+            {t('note.moveToAll')}
+          </button>
+        </footer>
+      )}
     </article>
   );
 }
@@ -100,7 +107,7 @@ export function CardBody({ note, progress }: { note: Note; progress?: Progress }
         <ul className="card-items">
           {items.slice(0, 6).map((it) => (
             <li key={it.id} className={it.done ? 'done' : ''}>
-              <span className="box" aria-hidden="true">{it.done ? '☑' : '☐'}</span>
+              <span className="box" aria-hidden="true">{it.done && <Icon name="check" size={12} />}</span>
               {it.text || ' '}
             </li>
           ))}
@@ -142,7 +149,7 @@ function CardMenu({ items }: { items: { label: string; run: () => void; danger?:
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
       >
-        ⋯
+        <Icon name="more" size={20} />
       </button>
       {open && (
         <div className="menu-list" role="menu">

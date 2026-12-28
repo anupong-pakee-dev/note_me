@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
+import { Icon } from './Icon.tsx';
 import { api, ApiError, NetworkError } from '../lib/api.ts';
 import { db } from '../lib/db.ts';
 import { syncNow } from '../lib/sync.ts';
@@ -202,14 +203,16 @@ export function BudgetPanel({
         </h3>
         {!seed && (
           <button type="button" className="btn small" disabled={!online} onClick={openForm}>
-            + {t('budget.add', { name: app.name })}
+            <Icon name="plus" size={16} />
+            {t('budget.add', { name: app.name })}
           </button>
         )}
       </div>
 
       {goal && (
         <a className="budget-goal" href={budgetUrl(app, '/savings')}>
-          {t('budget.goalPlan', { name: goal.name })}
+          <Icon name="savings" size={20} />
+          <span>{t('budget.goalPlan', { name: goal.name })}</span>
           <span className="muted small">
             {t('budget.goalProgress', { saved: money(goal.saved, i18n.language), target: money(goal.targetAmount, i18n.language) })}
           </span>
@@ -239,7 +242,7 @@ export function BudgetPanel({
               : t('budget.askSavingNoAmount', { text: question.item!.text, goal: goal?.name ?? '' })}
           </p>
           <div className="budget-actions">
-            <button type="button" className="btn small" onClick={() => setQuestion(null)}>
+            <button type="button" className="btn small quiet" onClick={() => setQuestion(null)}>
               {t('budget.notNow')}
             </button>
             <button
@@ -442,7 +445,7 @@ function EntryForm({
       )}
       {error && <p className="error small">{error}</p>}
       <div className="budget-actions">
-        <button type="button" className="btn" onClick={onCancel}>
+        <button type="button" className="btn quiet" onClick={onCancel}>
           {t('budget.cancel')}
         </button>
         <button className="btn primary" disabled={pending || (kind === 'saving' && goals?.length === 0)}>

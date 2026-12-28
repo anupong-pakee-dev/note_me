@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError } from '../lib/api.ts';
 import { clearSsoRequest, ssoRequest } from '../lib/sso.ts';
 import { goPath } from '../lib/route.ts';
+import { AuthShell } from './AuthShell.tsx';
 
 /**
  * /sso/authorize — another app (e.g. the budget app) asked to sign this person in.
@@ -50,28 +51,24 @@ export function SsoContinue() {
   }, [attempt]);
 
   return (
-    <main className="login">
-      <div className="login-card">
-        <img src="/icons/icon.svg" alt="" width={48} height={48} />
-        <h1>{t('sso.title')}</h1>
-        {error ? (
-          <>
-            <p className="error" role="alert">{error}</p>
-            {ssoRequest() && (
-              <button type="button" className="btn primary wide" onClick={() => setAttempt((n) => n + 1)}>
-                {t('sso.retry')}
-              </button>
-            )}
-            <p className="auth-links">
-              <a href="/" className="link" onClick={(e) => { e.preventDefault(); clearSsoRequest(); goPath('/', true); }}>
-                {t('sso.toNotes')}
-              </a>
-            </p>
-          </>
-        ) : (
-          <p className="muted" aria-live="polite">{t('sso.working')}</p>
-        )}
-      </div>
-    </main>
+    <AuthShell title={t('sso.title')}>
+      {error ? (
+        <>
+          <p className="error" role="alert">{error}</p>
+          {ssoRequest() && (
+            <button type="button" className="btn primary wide" onClick={() => setAttempt((n) => n + 1)}>
+              {t('sso.retry')}
+            </button>
+          )}
+          <p className="auth-links">
+            <a href="/" className="link" onClick={(e) => { e.preventDefault(); clearSsoRequest(); goPath('/', true); }}>
+              {t('sso.toNotes')}
+            </a>
+          </p>
+        </>
+      ) : (
+        <p className="muted" aria-live="polite">{t('sso.working')}</p>
+      )}
+    </AuthShell>
   );
 }

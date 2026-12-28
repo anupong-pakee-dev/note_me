@@ -95,6 +95,30 @@ export async function createNote(fields: Partial<Note> = {}): Promise<string> {
   });
 }
 
+const blank = new Set<string>();
+
+/** A note for the "new" button. Closing it untouched removes it again (see dropIfBlank). */
+export async function createBlankNote(): Promise<string> {
+  const id = await createNote();
+  blank.add(id);
+  return id;
+}
+
+/** Something outside the note's own text refers to it now, so it stays even without text. */
+export function keepNote(id: string): void {
+  blank.delete(id);
+}
+
+/** Removes a note made with the "new" button if nothing was written in it. */
+export async function dropIfBlank(id: string): Promise<void> {
+  if (!blank.delete(id)) return;
+  const note = await db.notes.get(id);
+  if (!note || note.deleted_at || note.title.trim() || note.body.trim()) return;
+  if (await db.items.where('note_id').equals(id).filter((i) => !i.deleted_at).count()) return;
+  await trashNote(id); // the server only purges what is in the trash
+  await purgeNote(id);
+}
+
 /** Quick capture: straight into the inbox, no title needed (FR-4). */
 export async function captureNote(text: string): Promise<string | null> {
   if (!text.trim()) return null;

@@ -2,15 +2,16 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
 import {
-  DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDroppable, useSensor, useSensors,
-  type DragEndEvent, type DragStartEvent,
+  DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, useDroppable, useSensor, useSensors,
+  type CollisionDetection, type DragEndEvent, type DragStartEvent,
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { db } from '../lib/db.ts';
-import { createNote, moveNoteBetween, moveToActive } from '../lib/repo.ts';
-import { openNote } from '../lib/route.ts';
+import { moveNoteBetween, moveToActive } from '../lib/repo.ts';
 import { comparePosition, type Note } from '../../../shared/model.ts';
 import { BIN_ID, DropBin, useBinCollision } from './DropBin.tsx';
+import { Blossom } from './Blossom.tsx';
+import { Icon } from './Icon.tsx';
 import { NoteCard, CardBody, deleteWithUndo, type Progress } from './NoteCard.tsx';
 import { TrashView } from './TrashView.tsx';
 
@@ -18,9 +19,9 @@ export type Tab = 'inbox' | 'active' | 'trash';
 
 const DROP_ALL = 'drop:active';
 const PAGE = 200;
-const noShift = () => null; // inbox cards can be dragged to the "All" tab but not reordered
+const noShift = () => null; // inbox cards can be dragged to "All" but not reordered
 
-export function NoteBoard({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
+export function NoteBoard({ tab }: { tab: Tab }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(PAGE);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -33,8 +34,6 @@ export function NoteBoard({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
     },
     [status],
   );
-  const inboxCount = useLiveQuery(() => db.notes.where('status').equals('inbox').filter((n) => !n.deleted_at).count(), [], 0);
-
   const visible = useMemo(() => (notes ?? []).slice(0, limit), [notes, limit]);
   const todoIds = visible.filter((n) => n.kind === 'todo').map((n) => n.id);
   const progress = useLiveQuery(
@@ -66,6 +65,11 @@ export function NoteBoard({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
   );
 
   const bin = useBinCollision();
+  // "Move to All" counts only while the pointer is inside it, like the bin.
+  const detect: CollisionDetection = (args) => {
+    const inZone = pointerWithin({ ...args, droppableContainers: args.droppableContainers.filter((c) => c.id === DROP_ALL) });
+    return inZone.length ? inZone : bin.detect({ ...args, droppableContainers: args.droppableContainers.filter((c) => c.id !== DROP_ALL) });
+  };
 
   function onDragStart(e: DragStartEvent) {
     bin.reset();
@@ -110,28 +114,14 @@ export function NoteBoard({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
     <DndContext
       sensors={sensors}
       accessibility={{ screenReaderInstructions: { draggable: t('note.dragHint') } }}
-      collisionDetection={bin.detect} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
-      <div className="board-head">
-        <nav className="tabs" role="tablist" aria-label={t('tabs.label')}>
-          <TabButton id="inbox" tab={tab} onTab={onTab}>
-            {t('tabs.inbox')} {inboxCount > 0 && <span className="count">{inboxCount}</span>}
-          </TabButton>
-          <AllTab tab={tab} onTab={onTab} dropActive={tab === 'inbox' && !!activeId} />
-          <TabButton id="trash" tab={tab} onTab={onTab}>
-            {t('tabs.trash')}
-          </TabButton>
-        </nav>
-        {tab === 'active' && (
-          <button type="button" className="btn primary" onClick={async () => openNote(await createNote())}>
-            + {t('note.new')}
-          </button>
-        )}
-      </div>
-
+      collisionDetection={detect} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
       {tab === 'trash' ? (
         <TrashView />
       ) : notes && notes.length === 0 ? (
-        <p className="empty">{t(tab === 'inbox' ? 'empty.inbox' : 'empty.all')}</p>
+        <div className="empty">
+          <Blossom size={48} />
+          <p>{t(tab === 'inbox' ? 'empty.inbox' : 'empty.all')}</p>
+        </div>
       ) : (
         <SortableContext items={visible.map((n) => n.id)} strategy={status === 'inbox' ? noShift : rectSortingStrategy}>
           <div className="grid">
@@ -155,30 +145,22 @@ export function NoteBoard({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
         </SortableContext>
       )}
 
+      {activeId && status === 'inbox' && <MoveZone />}
       {activeId && <DropBin releaseLabel={t('bin.releaseNote')} />}
       <DragOverlay>{activeNote ? <div className="card overlay"><CardBody note={activeNote} progress={progress?.get(activeNote.id)} /></div> : null}</DragOverlay>
     </DndContext>
   );
 }
 
-function TabButton({ id, tab, onTab, children }: { id: Tab; tab: Tab; onTab: (t: Tab) => void; children: React.ReactNode }) {
-  return (
-    <button type="button" role="tab" aria-selected={tab === id} className={`tab ${tab === id ? 'on' : ''}`} onClick={() => onTab(id)}>
-      {children}
-    </button>
-  );
-}
-
-/** The "All" tab is also a drop target while dragging from the inbox (FR-4.8). */
-function AllTab({ tab, onTab, dropActive }: { tab: Tab; onTab: (t: Tab) => void; dropActive: boolean }) {
+/** While dragging from the inbox: drop here to move the note to "All" (FR-4.8). */
+function MoveZone() {
   const { t } = useTranslation();
-  const { setNodeRef, isOver } = useDroppable({ id: DROP_ALL, disabled: !dropActive });
+  const { setNodeRef, isOver } = useDroppable({ id: DROP_ALL });
   return (
-    <span ref={setNodeRef} className={`drop-wrap ${dropActive ? 'drop-ready' : ''} ${isOver ? 'drop-over' : ''}`}>
-      <TabButton id="active" tab={tab} onTab={onTab}>
-        {dropActive ? t('dropToAll') : t('tabs.all')}
-      </TabButton>
-    </span>
+    <div ref={setNodeRef} className={`drop-all ${isOver ? 'over' : ''}`}>
+      <Icon name="notes" size={22} />
+      {t('dropToAll')}
+    </div>
   );
 }
 

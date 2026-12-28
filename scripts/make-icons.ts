@@ -4,20 +4,57 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 
 const OUT = path.resolve(import.meta.dirname, '../web/public/icons');
-// Sakura theme: a white five-petal blossom on deep rose.
-const BG: [number, number, number] = [0xc2, 0x45, 0x6a];
-const PETAL: [number, number, number] = [0xff, 0xff, 0xff];
-const HEART: [number, number, number] = [0xf7, 0xc3, 0xd2];
+// The sakura blossom of beginning_me with the colours turned round (rose petals on
+// blush), so the two apps look related but are easy to tell apart on a home screen.
+type RGB = [number, number, number];
+const BG: [RGB, RGB] = [[0xff, 0xf4, 0xf8], [0xfb, 0xc9, 0xdc]]; // top-left, bottom-right
+const PETAL: [RGB, RGB] = [[0xf0, 0x5f, 0x9c], [0xa3, 0x12, 0x4f]]; // tip, base
+const HEART: RGB = [0xff, 0xd1, 0x66];
 const PETAL_ANGLES = [0, 72, 144, 216, 288].map((d) => (d * Math.PI) / 180);
+const PETAL_PATH = 'M0 -2C-6 -6 -10.5 -13 -8 -20C-7 -23 -5 -25 -3.4 -25.5L0 -20.5L3.4 -25.5C5 -25 7 -23 8 -20C10.5 -13 6 -6 0 -2Z';
 
-/** Flower in a 32-unit box centred on 16,16 (same shape as icon.svg). */
-function flowerAt(X: number, Y: number): 'petal' | 'heart' | null {
-  const dx = X - 16, dy = Y - 16;
-  if (dx * dx + dy * dy <= 3.5 * 3.5) return 'heart';
+const hex = (c: RGB) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+const mix = (a: RGB, b: RGB, t: number): RGB => [0, 1, 2].map((k) => a[k]! + (b[k]! - a[k]!) * Math.min(1, Math.max(0, t))) as RGB;
+
+/** The petal outline as points, for the PNG renderer. */
+const OUTLINE: [number, number][] = (() => {
+  const pts: [number, number][] = [];
+  let x = 0, y = 0;
+  for (const [, cmd, args] of PETAL_PATH.matchAll(/([MCLZ])([^MCLZ]*)/g)) {
+    const n = args!.trim().split(/\s+/).map(Number);
+    if (cmd === 'C') {
+      for (let i = 1; i <= 16; i++) {
+        const t = i / 16, u = 1 - t;
+        const at = (p: number, k: number) => u ** 3 * p + 3 * u * u * t * n[k]! + 3 * u * t * t * n[k + 2]! + t ** 3 * n[k + 4]!;
+        pts.push([at(x, 0), at(y, 1)]);
+      }
+      x = n[4]!; y = n[5]!;
+    } else if (cmd !== 'Z') {
+      x = n[0]!; y = n[1]!;
+      pts.push([x, y]);
+    }
+  }
+  return pts;
+})();
+
+function inPetal(x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = OUTLINE.length - 1; i < OUTLINE.length; j = i++) {
+    const [xi, yi] = OUTLINE[i]!, [xj, yj] = OUTLINE[j]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Colour of the flower at a point in icon.svg's 64-unit box, measured from the flower's centre. */
+function flowerAt(dx: number, dy: number): RGB | null {
+  const r2 = dx * dx + dy * dy;
+  if (r2 <= 4.2 * 4.2) return HEART;
+  if (r2 > 26 * 26) return null;
   for (const a of PETAL_ANGLES) {
     const x = dx * Math.cos(a) + dy * Math.sin(a);
     const y = -dx * Math.sin(a) + dy * Math.cos(a);
-    if ((x / 5) ** 2 + ((y + 8) / 7) ** 2 <= 1) return 'petal';
+    if (y < -2 && Math.abs(x) < 10 && inPetal(x, y)) return mix(PETAL[0], PETAL[1], (y + 25) / 25);
   }
   return null;
 }
@@ -50,28 +87,27 @@ function roundRect(x: number, y: number, x0: number, y0: number, x1: number, y1:
 function render(size: number, maskable: boolean): Buffer {
   const raw = Buffer.alloc((size * 4 + 1) * size);
   const s = (v: number) => v * size;
-  // The flower spans this share of the icon; maskable icons keep it inside the safe circle.
-  const span = maskable ? 0.58 : 0.72;
+  // Maskable icons keep the flower inside the safe circle.
+  const zoom = maskable ? 0.8 : 1;
   const N = 4; // 4x4 samples per pixel for smooth edges
   for (let y = 0; y < size; y++) {
     raw[y * (size * 4 + 1)] = 0;
     for (let x = 0; x < size; x++) {
-      let bg = 0, petal = 0, heart = 0;
+      let total = 0;
+      const sum = [0, 0, 0];
       for (let sy = 0; sy < N; sy++) {
         for (let sx = 0; sx < N; sx++) {
           const u = (x + (sx + 0.5) / N) / size;
           const v = (y + (sy + 0.5) / N) / size;
-          if (!maskable && !roundRect(u, v, 0, 0, 1, 1, 0.22)) continue;
-          const f = flowerAt(16 + ((u - 0.5) / span) * 32, 16 + ((v - 0.5) / span) * 32);
-          if (f === 'petal') petal++;
-          else if (f === 'heart') heart++;
-          else bg++;
+          if (!maskable && !roundRect(u, v, 0, 0, 1, 1, 0.25)) continue;
+          const c = flowerAt(((u - 0.5) * 64) / zoom, ((v - 0.53) * 64) / zoom) ?? mix(BG[0], BG[1], (u + v) / 2);
+          total++;
+          for (let k = 0; k < 3; k++) sum[k]! += c[k]!;
         }
       }
-      const total = bg + petal + heart;
       const o = y * (size * 4 + 1) + 1 + x * 4;
       if (!total) continue;
-      for (let k = 0; k < 3; k++) raw[o + k] = Math.round((BG[k]! * bg + PETAL[k]! * petal + HEART[k]! * heart) / total);
+      for (let k = 0; k < 3; k++) raw[o + k] = Math.round(sum[k]! / total);
       raw[o + 3] = Math.round((255 * total) / (N * N));
     }
   }
@@ -93,9 +129,11 @@ fs.writeFileSync(path.join(OUT, 'icon-512.png'), render(512, false));
 fs.writeFileSync(path.join(OUT, 'icon-maskable-512.png'), render(512, true));
 fs.writeFileSync(
   path.join(OUT, 'icon.svg'),
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#c2456a"/>` +
-    `<g transform="translate(50 50) scale(${72 / 32}) translate(-16 -16)"><g fill="#ffffff">` +
-    [0, 72, 144, 216, 288].map((a) => `<ellipse cx="16" cy="8" rx="5" ry="7" transform="rotate(${a} 16 16)"/>`).join('') +
-    `</g><circle cx="16" cy="16" r="3.5" fill="#f7c3d2"/></g></svg>\n`,
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs>` +
+    `<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${hex(BG[0])}"/><stop offset="1" stop-color="${hex(BG[1])}"/></linearGradient>` +
+    `<linearGradient id="petal" gradientUnits="userSpaceOnUse" x1="0" y1="-25" x2="0" y2="0"><stop offset="0" stop-color="${hex(PETAL[0])}"/><stop offset="1" stop-color="${hex(PETAL[1])}"/></linearGradient>` +
+    `</defs><rect width="64" height="64" rx="16" fill="url(#bg)"/><g transform="translate(32 34)"><g fill="url(#petal)">` +
+    [0, 72, 144, 216, 288].map((a) => `<path d="${PETAL_PATH}" transform="rotate(${a})"/>`).join('') +
+    `</g><circle r="4.2" fill="${hex(HEART)}"/></g></svg>\n`,
 );
 console.log('icons written to', OUT);

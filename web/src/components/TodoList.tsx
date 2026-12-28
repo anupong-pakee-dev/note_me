@@ -10,6 +10,7 @@ import { db } from '../lib/db.ts';
 import { addItem, deleteItem, moveItemBetween, toggleItem, undeleteItem, updateItemText } from '../lib/repo.ts';
 import { announceItemChecked, useRecordedItems } from '../lib/budgetLinks.ts';
 import { showToast } from '../lib/toast.ts';
+import { Icon } from './Icon.tsx';
 import { BIN_ID, DropBin, useBinCollision } from './DropBin.tsx';
 import { compareItems, type TodoItem } from '../../../shared/model.ts';
 
@@ -68,6 +69,12 @@ export function TodoList({ noteId }: { noteId: string }) {
     />
   );
 
+  function addDraft() {
+    const text = draft;
+    setDraft('');
+    void addItem(noteId, null, text);
+  }
+
   return (
     <div className="todo">
       <DndContext
@@ -87,7 +94,6 @@ export function TodoList({ noteId }: { noteId: string }) {
       </DndContext>
 
       <div className="todo-add">
-        <span className="plus" aria-hidden="true">+</span>
         <input
           value={draft}
           placeholder={t('todo.addItem')}
@@ -97,12 +103,13 @@ export function TodoList({ noteId }: { noteId: string }) {
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing && draft.trim()) {
               e.preventDefault();
-              const text = draft;
-              setDraft('');
-              void addItem(noteId, null, text);
+              addDraft();
             }
           }}
         />
+        <button type="button" className="send-btn small" disabled={!draft.trim()} aria-label={t('todo.addItem')} title={t('todo.addItem')} onClick={addDraft}>
+          <Icon name="plus" size={18} />
+        </button>
       </div>
 
       {done.length > 0 && (
@@ -156,7 +163,7 @@ function ItemRow({ item, focus, sortable, onFocused, onEnter, onRemove }: RowPro
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={`todo-item ${item.done ? 'done' : ''} ${isDragging ? 'dragging' : ''}`}>
       {sortable ? (
         <button type="button" className="handle" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={t('todo.drag')}>
-          ⋮⋮
+          <Icon name="grip" size={18} />
         </button>
       ) : (
         <span className="handle placeholder" />
@@ -203,7 +210,7 @@ function ItemRow({ item, focus, sortable, onFocused, onEnter, onRemove }: RowPro
         </span>
       )}
       <button type="button" className="icon-btn small" onClick={() => onRemove(false)} aria-label={t('todo.deleteItem')}>
-        ×
+        <Icon name="close" size={18} />
       </button>
     </li>
   );

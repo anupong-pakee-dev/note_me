@@ -3,7 +3,8 @@ import { Trans, useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError } from '../lib/api.ts';
 import { DEFAULT_SHORTCUT, savePrefs, type Account } from '../lib/prefs.ts';
 import { goPath } from '../lib/route.ts';
-import { LanguageSwitch } from './LanguageSwitch.tsx';
+import { PasswordInput } from './PasswordInput.tsx';
+import { AuthShell } from './AuthShell.tsx';
 
 // Public screens (section 7): sign in, sign up, check your e-mail, confirm
 // e-mail, forgot password, set a new password, terms/privacy.
@@ -56,21 +57,6 @@ function applySignIn(res: SignInResult): void {
   // The address typed during sign-up must not be shown to the next person on this device.
   sessionStorage.removeItem('note_me.email');
   savePrefs({ locale: res.user.locale, captureShortcut: res.user.settings.capture_shortcut ?? DEFAULT_SHORTCUT });
-}
-
-function Frame({ title, children, wide }: { title: string; children: ReactNode; wide?: boolean }) {
-  return (
-    <main className="login">
-      <div className="login-lang">
-        <LanguageSwitch />
-      </div>
-      <div className={`login-card${wide ? ' wide' : ''}`}>
-        <img src="/icons/icon.svg" alt="" width={48} height={48} />
-        <h1>{title}</h1>
-        {children}
-      </div>
-    </main>
-  );
 }
 
 function ErrorText({ text, id }: { text: string | null; id?: string }) {
@@ -151,7 +137,7 @@ function LoginPage({ onSignedIn, ssoNotice }: { onSignedIn: (res: SignInResult) 
   }
 
   return (
-    <Frame title={t('login.title')}>
+    <AuthShell title={t('login.title')}>
       <p className="muted">{t('login.subtitle')}</p>
       {ssoNotice && <p className="notice">{t('sso.loginNotice')}</p>}
       <form className="stack" onSubmit={submit}>
@@ -161,8 +147,7 @@ function LoginPage({ onSignedIn, ssoNotice }: { onSignedIn: (res: SignInResult) 
         </label>
         <label className="field">
           <span>{t('login.password')}</span>
-          <input
-            type="password"
+          <PasswordInput
             name="password"
             autoComplete="current-password"
             value={password}
@@ -183,7 +168,7 @@ function LoginPage({ onSignedIn, ssoNotice }: { onSignedIn: (res: SignInResult) 
             )}
           </div>
         )}
-        <button className="btn primary wide" type="submit" disabled={busy || !email || !password}>
+        <button className="btn primary wide" type="submit" disabled={busy}>
           {busy ? t('login.submitting') : t('login.submit')}
         </button>
       </form>
@@ -195,7 +180,7 @@ function LoginPage({ onSignedIn, ssoNotice }: { onSignedIn: (res: SignInResult) 
           {t('login.noAccount')} <LinkButton to="/register">{t('login.toRegister')}</LinkButton>
         </p>
       )}
-    </Frame>
+    </AuthShell>
   );
 }
 
@@ -284,15 +269,15 @@ function RegisterPage() {
 
   if (cfg?.registration === 'closed') {
     return (
-      <Frame title={t('auth.register.title')}>
+      <AuthShell title={t('auth.register.title')}>
         <p className="muted">{t('auth.register.closed')}</p>
         <LinkButton to="/login">{t('auth.back')}</LinkButton>
-      </Frame>
+      </AuthShell>
     );
   }
 
   return (
-    <Frame title={t('auth.register.title')}>
+    <AuthShell title={t('auth.register.title')}>
       <form className="stack" onSubmit={submit}>
         <label className="field">
           <span>{t('login.email')}</span>
@@ -304,13 +289,13 @@ function RegisterPage() {
         </label>
         <label className="field">
           <span>{t('auth.register.password')}</span>
-          <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN} value={form.password} onChange={set('password')} required aria-describedby="pw-hint" />
+          <PasswordInput autoComplete="new-password" minLength={PASSWORD_MIN} value={form.password} onChange={set('password')} required aria-describedby="pw-hint" />
         </label>
         <StrengthMeter password={form.password} />
         <p id="pw-hint" className="muted small">{t('auth.register.hint')}</p>
         <label className="field">
           <span>{t('auth.register.confirm')}</span>
-          <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN} value={form.confirm} onChange={set('confirm')} required />
+          <PasswordInput autoComplete="new-password" minLength={PASSWORD_MIN} value={form.confirm} onChange={set('confirm')} required />
         </label>
         {cfg?.registration === 'invite' && (
           <label className="field">
@@ -333,7 +318,7 @@ function RegisterPage() {
       <p className="auth-links">
         {t('auth.register.haveAccount')} <LinkButton to="/login">{t('auth.register.toLogin')}</LinkButton>
       </p>
-    </Frame>
+    </AuthShell>
   );
 }
 
@@ -342,7 +327,7 @@ function CheckEmailPage() {
   const email = sessionStorage.getItem('note_me.email') ?? '';
   const [resent, setResent] = useState(false);
   return (
-    <Frame title={t('auth.checkEmail.title')}>
+    <AuthShell title={t('auth.checkEmail.title')}>
       <p>{t('auth.checkEmail.body', { email })}</p>
       <p className="muted small">{t('auth.checkEmail.spam')}</p>
       {resent ? (
@@ -357,7 +342,7 @@ function CheckEmailPage() {
       <p className="auth-links">
         <LinkButton to="/login">{t('auth.back')}</LinkButton>
       </p>
-    </Frame>
+    </AuthShell>
   );
 }
 
@@ -383,7 +368,7 @@ function VerifyPage({ onSignedIn }: { onSignedIn: (res: SignInResult) => void })
   }
 
   return (
-    <Frame title={t('auth.verify.title')}>
+    <AuthShell title={t('auth.verify.title')}>
       <p className="muted">{t('auth.verify.body')}</p>
       <ErrorText text={error} />
       {error && token && <p className="muted small">{t('auth.verify.expired')}</p>}
@@ -393,7 +378,7 @@ function VerifyPage({ onSignedIn }: { onSignedIn: (res: SignInResult) => void })
       <p className="auth-links">
         <LinkButton to="/login">{t('auth.back')}</LinkButton>
       </p>
-    </Frame>
+    </AuthShell>
   );
 }
 
@@ -416,7 +401,7 @@ function ForgotPage() {
   }
 
   return (
-    <Frame title={t('auth.forgot.title')}>
+    <AuthShell title={t('auth.forgot.title')}>
       {sent ? (
         <p className="ok" role="status">{t('auth.forgot.sent')}</p>
       ) : (
@@ -435,7 +420,7 @@ function ForgotPage() {
       <p className="auth-links">
         <LinkButton to="/login">{t('auth.back')}</LinkButton>
       </p>
-    </Frame>
+    </AuthShell>
   );
 }
 
@@ -461,19 +446,19 @@ function ResetPage() {
   }
 
   return (
-    <Frame title={t('auth.reset.title')}>
+    <AuthShell title={t('auth.reset.title')}>
       {done ? (
         <p className="ok" role="status">{t('auth.reset.done')}</p>
       ) : (
         <form className="stack" onSubmit={submit}>
           <label className="field">
             <span>{t('settings.newPassword')}</span>
-            <input type="password" autoComplete="new-password" autoFocus minLength={PASSWORD_MIN} value={pw} onChange={(e) => setPw(e.target.value)} required />
+            <PasswordInput autoComplete="new-password" autoFocus minLength={PASSWORD_MIN} value={pw} onChange={(e) => setPw(e.target.value)} required />
           </label>
           <StrengthMeter password={pw} />
           <label className="field">
             <span>{t('auth.register.confirm')}</span>
-            <input type="password" autoComplete="new-password" minLength={PASSWORD_MIN} value={again} onChange={(e) => setAgain(e.target.value)} required />
+            <PasswordInput autoComplete="new-password" minLength={PASSWORD_MIN} value={again} onChange={(e) => setAgain(e.target.value)} required />
           </label>
           <ErrorText text={error} />
           <button className="btn primary wide" type="submit" disabled={!token}>
@@ -484,7 +469,7 @@ function ResetPage() {
       <p className="auth-links">
         <LinkButton to="/login">{t('auth.back')}</LinkButton>
       </p>
-    </Frame>
+    </AuthShell>
   );
 }
 
@@ -492,7 +477,7 @@ function PrivacyPage() {
   const { t } = useTranslation();
   const sections = t('legal.sections', { returnObjects: true }) as [string, string][];
   return (
-    <Frame title={t('legal.title')} wide>
+    <AuthShell title={t('legal.title')} wide>
       <div className="legal">
         {sections.map(([h, p]) => (
           <section key={h}>
@@ -506,6 +491,6 @@ function PrivacyPage() {
           {t('legal.back')}
         </a>
       </p>
-    </Frame>
+    </AuthShell>
   );
 }

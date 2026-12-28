@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { finishEnter, startEnter } from '../lib/ssoEnter.ts';
+import { AuthShell } from './AuthShell.tsx';
+import { Blossom } from './Blossom.tsx';
 import type { SignInResult } from './AuthPages.tsx';
 
 /** /sso/enter — on the way in from the linked app. `onDone` gets null when it did not work: carry on as before. */
@@ -24,5 +26,10 @@ export function SsoEnter({ onDone }: { onDone: (res: SignInResult | null, next: 
     }
   }, []);
 
-  return <p className="empty" role="status">{t('sso.entering')}</p>;
+  return (
+    <AuthShell title={t('sso.entering')} plain className="entering">
+      <Blossom size={64} />
+      <p role="status">{t('sso.entering')}</p>
+    </AuthShell>
+  );
 }

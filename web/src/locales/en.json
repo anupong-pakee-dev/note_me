@@ -24,9 +24,10 @@
   },
   "capture": {
     "label": "Quick capture",
-    "placeholder": "Quick note… press Enter to save",
+    "placeholder": "Quick note…",
     "saved": "Captured · in your Inbox",
-    "hint": "Shift+Enter for a new line · shortcut {{shortcut}}"
+    "hint": "Enter to save · Shift+Enter for a new line · shortcut {{shortcut}}",
+    "save": "Save"
   },
   "search": {
     "label": "Search",
@@ -72,7 +73,12 @@
     "deleted": "Moved to trash",
     "inTrashBanner": "This note is in the trash",
     "empty": "(empty)",
-    "dragHint": "Drag to reorder, drag to the bottom of the screen to move to trash, or press Space and use the arrow keys"
+    "dragHint": "Drag to reorder, drag to the bottom of the screen to move to trash, or press Space and use the arrow keys",
+    "kind": "Kind of note",
+    "kindNote": "Note",
+    "kindTodo": "List",
+    "done": "Done",
+    "movedToAll": "Moved to All"
   },
   "todo": {
     "addItem": "Add item",
@@ -102,11 +108,13 @@
     "restore": "Restore",
     "deleteForever": "Delete forever",
     "emptyAll": "Empty trash",
-    "confirmEmpty": "Permanently delete all {{count}} notes in the trash? This can't be undone",
-    "confirmDelete": "Permanently delete this note? This can't be undone",
-    "restored": "Restored"
+    "confirmEmpty": "{{count}} notes will be gone for good. This cannot be undone",
+    "confirmDelete": "This cannot be undone",
+    "restored": "Restored",
+    "askAll": "Empty the trash?",
+    "askOne": "Delete this note for good?",
+    "keep": "Keep"
   },
-  "fab": "Quick capture",
   "settings": {
     "title": "Settings",
     "open": "Settings",
@@ -155,7 +163,9 @@
     "deleteConfirm": "Type your password to confirm",
     "deleteButton": "Delete my account for good",
     "deleted": "Account deleted",
-    "legal": "Terms and privacy policy"
+    "legal": "Terms and privacy policy",
+    "appearance": "Appearance",
+    "theme": "Theme"
   },
   "errors": {
     "AUTH_INVALID_CREDENTIALS": "Incorrect e-mail or password",
@@ -223,7 +233,11 @@
       "done": "New password set and every device signed out. Sign in with the new password."
     },
     "back": "Back to sign in",
-    "noToken": "This link is incomplete. Open the link from the e-mail again."
+    "noToken": "This link is incomplete. Open the link from the e-mail again.",
+    "tagline": "Write it down now,\nsort it out later",
+    "taglineSub": "Your notes and to-dos, on every device",
+    "featureTodo": "To-do lists",
+    "featureOffline": "Works offline"
   },
   "legal": {
     "title": "Terms of use and privacy policy",
@@ -274,7 +288,8 @@
     "wrong": "Incorrect"
   },
   "account": {
-    "signedInAs": "Signed in as {{name}}"
+    "signedInAs": "Signed in as {{name}}",
+    "menu": "Account and sign out"
   },
   "sso": {
     "title": "Signing you in to another app",
@@ -343,5 +358,21 @@
     "address": "Address opened",
     "home": "Back to my notes",
     "back": "Go back"
+  },
+  "logout": {
+    "title": "Sign out?",
+    "body": "Synced notes stay in your account. Sign in again any time.",
+    "stay": "Stay",
+    "working": "Signing out…"
+  },
+  "theme": {
+    "light": "Light",
+    "dark": "Dark",
+    "auto": "By time",
+    "autoHint": "By time: light from 6:00 to 18:00, dark otherwise"
+  },
+  "password": {
+    "show": "Show password",
+    "hide": "Hide password"
   }
 }
