@@ -11,11 +11,12 @@ import { deleteWithUndo } from './NoteCard.tsx';
 import { BudgetPanel } from './BudgetPanel.tsx';
 import { useLinkedApp } from '../lib/linkedApp.ts';
 import { showToast } from '../lib/toast.ts';
-import { syncNow } from '../lib/sync.ts';
+import { syncedSince, syncNow } from '../lib/sync.ts';
 
 const SAVE_DELAY = 400;
-/** How long a linked note that is not on this device yet may take to arrive by sync. */
+/** Without a finished sync (offline, slow), how long to wait for a linked note that is not on this device yet. */
 const MISSING_WAIT = 8000;
+const MISSING_RETRY = 500;
 
 // Auto-saves while typing (FR-1.2). Writes go to the local DB, so "saved"
 // is true immediately; syncing happens separately.
@@ -61,16 +62,23 @@ export function NoteEditor({ id }: { id: string }) {
       return;
     }
     // Opened by link and not here yet: the editor appears as soon as sync brings it in.
-    void syncNow().catch(() => {});
-    const timer = window.setTimeout(() => {
+    // Once a sync finished without it, the note is gone: say so at once instead of showing nothing.
+    let left = false;
+    const opened = Date.now();
+    void (async () => {
+      while (!left && !syncedSince(opened) && Date.now() - opened < MISSING_WAIT) {
+        const rest = new Promise((r) => window.setTimeout(r, MISSING_RETRY));
+        await syncNow();
+        if (!syncedSince(opened)) await rest;
+      }
+      if (left || (await db.notes.get(id)) || left) return;
       fetchedMissing.current = true;
-      void db.notes.get(id).then((n) => {
-        if (n) return;
-        showToast(t('toast.noteMissing'), { kind: 'warning', title: t('toast.noteMissingTitle') });
-        closeNote();
-      });
-    }, MISSING_WAIT);
-    return () => window.clearTimeout(timer);
+      showToast(t('toast.noteMissing'), { kind: 'warning', title: t('toast.noteMissingTitle') });
+      closeNote();
+    })();
+    return () => {
+      left = true;
+    };
   }, [note, id]);
 
   const flush = async () => {

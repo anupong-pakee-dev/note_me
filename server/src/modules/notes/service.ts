@@ -485,6 +485,13 @@ export function createNotesService(db: DB, events: EventBus, opts: NotesOptions)
         return { ...rowToNote(n), items };
       },
 
+      /** Which of these notes still exist and are not in the trash. */
+      async liveNotes(ids: string[]): Promise<string[]> {
+        if (!ids.length) return [];
+        const rows = await db.prepare(`SELECT id FROM notes WHERE user_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => '?').join(', ')})`).all(uid, ...ids) as Row[];
+        return rows.map((r) => String(r.id));
+      },
+
       async getItem(id: string): Promise<TodoItem> {
         const r = await getItemRow(id);
         if (!r) throw new AppError(404, 'NOT_FOUND');

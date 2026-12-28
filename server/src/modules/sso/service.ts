@@ -4,7 +4,7 @@ import { AppError } from '../../core/errors.ts';
 import type { SsoClient } from '../../config.ts';
 import type { AuthService } from '../auth/service.ts';
 import type { NotesService } from '../notes/service.ts';
-import { LIMITS } from '../../../../shared/model.ts';
+import { ID_RE, LIMITS } from '../../../../shared/model.ts';
 import { keysBetween } from '../../../../shared/position.ts';
 
 const MAX_ITEMS = 120;
@@ -34,6 +34,7 @@ const MAX_ITEMS = 120;
 // else's account by a link they were sent.
 
 const CODE_TTL_MS = 60_000;
+const MAX_NOTE_IDS = 200;
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 /** In place of a return address: the code signs in to note_me itself. Never a valid redirect_uri. */
 const ENTER = 'note_me:enter';
@@ -200,6 +201,18 @@ export function createSsoService(db: DB, auth: AuthService, client: SsoClient | 
         await scoped.apply({ table: 'items', op: 'upsert', id: crypto.randomUUID(), changes: { note_id: id, text: String(text), position: positions[i] } });
       }
       return { note_id: id };
+    },
+
+    /** Which of the notes attached in the app can still be opened: not deleted, not in the trash, and the person's own. */
+    async liveNotes(input: Record<string, unknown>): Promise<{ note_ids: string[] }> {
+      const c = authenticate(input.client_id, input.client_secret);
+      const s = await auth.validateClientSession(str(input.session_id), c.clientId);
+      if (!s) throw new AppError(401, 'AUTH_REQUIRED');
+      const ids = input.note_ids;
+      if (!Array.isArray(ids) || ids.length > MAX_NOTE_IDS || ids.some((id) => typeof id !== 'string' || !ID_RE.test(id))) {
+        throw new AppError(400, 'VALIDATION_FAILED', { note_ids: 'invalid' });
+      }
+      return { note_ids: await notes.forUser(s.user_id).liveNotes(ids) };
     },
 
     /** The app signed the person out: end its session here too. */

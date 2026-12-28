@@ -36,8 +36,8 @@ export function useSyncStatus(): SyncStatus {
 }
 
 const PUSH_BATCH = 200;
-let running = false;
-let again = false;
+let running: Promise<void> | null = null;
+let next: Promise<void> | null = null;
 let enabled = false;
 
 /** Thrown when the account changed (or signed out) while a sync was running. */
@@ -98,13 +98,27 @@ async function pull(local: typeof db): Promise<void> {
   }
 }
 
-export async function syncNow(): Promise<void> {
-  if (!enabled) return;
+/** Resolves when a sync that started after this call is over (also when it failed; see `syncedSince`). */
+export function syncNow(): Promise<void> {
+  if (!enabled) return Promise.resolve();
   if (running) {
-    again = true;
-    return;
+    return (next ??= running.then(() => {
+      next = null;
+      return syncNow();
+    }));
   }
-  running = true;
+  running = runSync().finally(() => {
+    running = null;
+  });
+  return running;
+}
+
+/** Whether a sync has succeeded since that moment (ms). */
+export function syncedSince(ms: number): boolean {
+  return status.lastSyncedAt !== null && Date.parse(status.lastSyncedAt) >= ms;
+}
+
+async function runSync(): Promise<void> {
   setStatus({ phase: 'syncing', error: null });
   try {
     const local = db;
@@ -116,12 +130,6 @@ export async function syncNow(): Promise<void> {
     else if (err instanceof NetworkError) setStatus({ phase: 'offline' });
     else if (err instanceof ApiError && err.status === 401) setStatus({ phase: 'signed-out' });
     else setStatus({ phase: 'error', error: err instanceof Error ? err.message : String(err) });
-  } finally {
-    running = false;
-  }
-  if (again) {
-    again = false;
-    void syncNow();
   }
 }
 

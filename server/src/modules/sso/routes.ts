@@ -4,7 +4,7 @@ import type { AppContext } from '../../context.ts';
 import { checkPassword, deviceFromUserAgent, signInBrowser } from '../auth/routes.ts';
 
 /** Called by the other app's server with its client secret, or by the browser with a one-time code. */
-export const PUBLIC_SSO_PATHS = ['/sso/token', '/sso/login', '/sso/handoff', '/sso/enter', '/sso/session', '/sso/revoke', '/sso/notes'];
+export const PUBLIC_SSO_PATHS = ['/sso/token', '/sso/login', '/sso/handoff', '/sso/enter', '/sso/session', '/sso/revoke', '/sso/notes', '/sso/notes/live'];
 
 const bodyOf = (req: FastifyRequest) => (req.body ?? {}) as Record<string, unknown>;
 
@@ -34,6 +34,7 @@ export function ssoRoutes(app: FastifyInstance, ctx: AppContext): void {
     reply.code(201);
     return sso.createNote(bodyOf(req));
   });
+  app.post('/sso/notes/live', async (req) => sso.liveNotes(bodyOf(req)));
   app.post('/sso/revoke', async (req) => {
     await sso.revoke(bodyOf(req));
     return { ok: true };

@@ -267,6 +267,38 @@ test('the app can add a note for the person behind its session, with its secret 
   }
 });
 
+test('the app can ask which attached notes can still be opened', async () => {
+  const env = await setup({ env: SSO_ENV });
+  try {
+    const api = await login(env.app);
+    const { session_id } = await signInClient(env, api);
+    const call = (path: string, extra: Record<string, unknown>) =>
+      anon(env.app, 'POST', path, { client_id: CLIENT_ID, client_secret: SECRET, session_id, ...extra });
+    const make = async () => (await call('/sso/notes', { title: 'Taxi', body: 'x' })).body.note_id as string;
+    const [kept, binned] = [await make(), await make()];
+    const live = async () => (await call('/sso/notes/live', { note_ids: [kept, binned, uuid()] })).body.note_ids.sort();
+
+    assert.deepEqual(await live(), [kept, binned].sort());
+    await api('DELETE', `/notes/${binned}`);
+    assert.deepEqual(await live(), [kept], 'in the trash, or never existed: not offered');
+    await api('POST', `/trash/${binned}/restore`);
+    assert.deepEqual(await live(), [kept, binned].sort(), 'restored: offered again');
+
+    assert.deepEqual((await call('/sso/notes/live', { note_ids: [] })).body.note_ids, []);
+    assert.equal((await call('/sso/notes/live', { note_ids: 'x' })).status, 400);
+    assert.equal((await call('/sso/notes/live', { note_ids: Array(201).fill(kept) })).status, 400);
+    assert.equal((await call('/sso/notes/live', { note_ids: [kept], client_secret: 'y'.repeat(40) })).status, 401);
+    assert.equal((await call('/sso/notes/live', { note_ids: [kept], session_id: 'nope' })).status, 401);
+
+    // Another person's note reads as gone.
+    await env.db.prepare("INSERT INTO users (id, email, password_hash, created_at, updated_at) SELECT 'other', 'other@example.com', password_hash, created_at, updated_at FROM users LIMIT 1").run();
+    await env.db.prepare('UPDATE notes SET user_id = ? WHERE id = ?').run('other', kept);
+    assert.deepEqual(await live(), [binned]);
+  } finally {
+    await env.close();
+  }
+});
+
 /** Stands in for the budget app's partner API and records what was asked. */
 function fakeBudget() {
   const calls: { url: string; auth: string; client: string; body: any }[] = [];
