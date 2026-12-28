@@ -49,6 +49,26 @@ async function checkCaptcha(ctx: AppContext, token: unknown, ip: string): Promis
   }
 }
 
+/** Checks an e-mail and password, throttled by address and e-mail. Also used for the sign-in page of the linked app (SSO). */
+export async function checkPassword(ctx: AppContext, reply: FastifyReply, ip: string, emailInput: unknown, password: unknown): Promise<string> {
+  const { auth, rateLimiter } = ctx;
+  const email = auth.normalizeEmail(emailInput);
+  const wait = await rateLimiter.loginRetryAfterMs(ip, email);
+  if (wait > 0) throttled(reply, wait);
+  let user;
+  try {
+    user = await auth.login(emailInput, password);
+  } catch (err) {
+    // Unconfirmed or suspended means the password was right: not a failure to throttle.
+    const passwordWasRight = err instanceof AppError && err.status === 403;
+    await rateLimiter.record('login', ip, email, passwordWasRight);
+    if (!passwordWasRight) await auth.audit(null, 'login.failed', ip);
+    throw err;
+  }
+  await rateLimiter.record('login', ip, email, true);
+  return String(user.id);
+}
+
 export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { auth, rateLimiter, config } = ctx;
   const cookieOpts = {
@@ -112,21 +132,7 @@ export function authRoutes(app: FastifyInstance, ctx: AppContext): void {
 
   app.post('/auth/login', async (req, reply) => {
     const b = bodyOf(req);
-    const email = auth.normalizeEmail(b.email);
-    const wait = await rateLimiter.loginRetryAfterMs(req.ip, email);
-    if (wait > 0) throttled(reply, wait);
-    let user;
-    try {
-      user = await auth.login(b.email, b.password);
-    } catch (err) {
-      // Unconfirmed or suspended means the password was right: not a failure to throttle.
-      const passwordWasRight = err instanceof AppError && err.status === 403;
-      await rateLimiter.record('login', req.ip, email, passwordWasRight);
-      if (!passwordWasRight) await auth.audit(null, 'login.failed', req.ip);
-      throw err;
-    }
-    await rateLimiter.record('login', req.ip, email, true);
-    return signIn(req, reply, String(user.id), b.device_label);
+    return signIn(req, reply, await checkPassword(ctx, reply, req.ip, b.email, b.password), b.device_label);
   });
 
   app.post('/auth/forgot-password', async (req, reply) => {

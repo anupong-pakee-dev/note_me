@@ -18,6 +18,9 @@ const MAX_ITEMS = 120;
 //      verifier) and gets the person's account plus a session id of its own
 //   4. The app's server checks that session from time to time (POST /api/v1/sso/session)
 //      and ends it on sign-out (POST /api/v1/sso/revoke)
+//
+// Or without leaving the app: its own sign-in page takes the e-mail and password, and its
+// server sends them to POST /api/v1/sso/login, which answers like step 3.
 
 const CODE_TTL_MS = 60_000;
 
@@ -53,8 +56,26 @@ export function createSsoService(db: DB, auth: AuthService, client: SsoClient | 
     return { id: me.id, email: me.email, email_verified: true, display_name: me.display_name, locale: me.locale };
   }
 
+  /** A session for the app itself, listed with the person's devices. */
+  async function startSession(c: SsoClient, userId: string, deviceLabel: string, ip: string): Promise<{ session_id: string; expires_at: string; user: SsoUser }> {
+    const label = [c.clientName, deviceLabel].filter(Boolean).join(' · ');
+    const { session } = await auth.createSession(userId, label, ip, c.clientId);
+    return { session_id: session.id, expires_at: session.expires_at, user: await profile(userId) };
+  }
+
   return {
     enabled: () => client !== null,
+
+    /** Throws unless the call carries the app's id and secret. */
+    requireClient(input: Record<string, unknown>): void {
+      authenticate(input.client_id, input.client_secret);
+    },
+
+    /** After the person's password was checked for the app's own sign-in page. */
+    startSession(userId: string, deviceLabel: string, ip: string) {
+      if (!client) throw new AppError(401, 'SSO_CLIENT_INVALID');
+      return startSession(client, userId, deviceLabel, ip);
+    },
 
     /** Step 2: called by the signed-in note_me page. Returns where to send the browser. */
     async authorize(userId: string, input: Record<string, unknown>, deviceLabel: string): Promise<{ redirect: string; client_name: string }> {
@@ -102,9 +123,7 @@ export function createSsoService(db: DB, auth: AuthService, client: SsoClient | 
       const user = await db.prepare('SELECT status, email_verified_at FROM users WHERE id = ?').get(row.user_id) as Row | undefined;
       if (!user || user.status !== 'active' || !user.email_verified_at) throw new AppError(400, 'SSO_CODE_INVALID');
 
-      const label = [c.clientName, String(row.device_label)].filter(Boolean).join(' · ');
-      const { session } = await auth.createSession(String(row.user_id), label, ip, c.clientId);
-      return { session_id: session.id, expires_at: session.expires_at, user: await profile(String(row.user_id)) };
+      return startSession(c, String(row.user_id), String(row.device_label), ip);
     },
 
     /** Step 4: is the app's session still good? Also slides its expiry and returns the current account details. */

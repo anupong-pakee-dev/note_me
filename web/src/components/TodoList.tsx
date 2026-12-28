@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
 import {
-  DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent,
+  DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -10,6 +10,7 @@ import { db } from '../lib/db.ts';
 import { addItem, deleteItem, moveItemBetween, toggleItem, undeleteItem, updateItemText } from '../lib/repo.ts';
 import { announceItemChecked, useRecordedItems } from '../lib/budgetLinks.ts';
 import { showToast } from '../lib/toast.ts';
+import { BIN_ID, DropBin, useBinCollision } from './DropBin.tsx';
 import { compareItems, type TodoItem } from '../../../shared/model.ts';
 
 export function TodoList({ noteId }: { noteId: string }) {
@@ -20,6 +21,8 @@ export function TodoList({ noteId }: { noteId: string }) {
   const done = live.filter((i) => i.done);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const bin = useBinCollision();
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -28,9 +31,15 @@ export function TodoList({ noteId }: { noteId: string }) {
   );
 
   function onDragEnd(e: DragEndEvent) {
+    setDragging(false);
     const id = String(e.active.id);
     const over = e.over ? String(e.over.id) : null;
     if (!over || over === id) return;
+    if (over === BIN_ID) {
+      const item = undone.find((i) => i.id === id);
+      if (item) remove(item, false);
+      return;
+    }
     const from = undone.findIndex((i) => i.id === id);
     const to = undone.findIndex((i) => i.id === over);
     if (from < 0 || to < 0) return;
@@ -61,10 +70,20 @@ export function TodoList({ noteId }: { noteId: string }) {
 
   return (
     <div className="todo">
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={bin.detect}
+        onDragStart={() => {
+          bin.reset();
+          setDragging(true);
+        }}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => setDragging(false)}
+      >
         <SortableContext items={undone.map((i) => i.id)} strategy={verticalListSortingStrategy}>
           <ul className="todo-list">{undone.map(row)}</ul>
         </SortableContext>
+        {dragging && <DropBin releaseLabel={t('bin.releaseItem')} />}
       </DndContext>
 
       <div className="todo-add">

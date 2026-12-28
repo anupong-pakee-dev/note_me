@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
 import {
-  DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useDroppable, useSensor, useSensors,
+  DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDroppable, useSensor, useSensors,
   type DragEndEvent, type DragStartEvent,
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
@@ -10,7 +10,8 @@ import { db } from '../lib/db.ts';
 import { createNote, moveNoteBetween, moveToActive } from '../lib/repo.ts';
 import { openNote } from '../lib/route.ts';
 import { comparePosition, type Note } from '../../../shared/model.ts';
-import { NoteCard, CardBody, type Progress } from './NoteCard.tsx';
+import { BIN_ID, DropBin, useBinCollision } from './DropBin.tsx';
+import { NoteCard, CardBody, deleteWithUndo, type Progress } from './NoteCard.tsx';
 import { TrashView } from './TrashView.tsx';
 
 export type Tab = 'inbox' | 'active' | 'trash';
@@ -64,7 +65,10 @@ export function NoteBoard({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
     }),
   );
 
+  const bin = useBinCollision();
+
   function onDragStart(e: DragStartEvent) {
+    bin.reset();
     setActiveId(String(e.active.id));
     navigator.vibrate?.(15);
   }
@@ -74,6 +78,10 @@ export function NoteBoard({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
     const id = String(e.active.id);
     const over = e.over ? String(e.over.id) : null;
     if (!over) return;
+    if (over === BIN_ID) {
+      deleteWithUndo(id);
+      return;
+    }
     if (over === DROP_ALL) {
       if (status === 'inbox') void moveToActive(id);
       return;
@@ -102,7 +110,7 @@ export function NoteBoard({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
     <DndContext
       sensors={sensors}
       accessibility={{ screenReaderInstructions: { draggable: t('note.dragHint') } }}
-      collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
+      collisionDetection={bin.detect} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
       <div className="board-head">
         <nav className="tabs" role="tablist" aria-label={t('tabs.label')}>
           <TabButton id="inbox" tab={tab} onTab={onTab}>
@@ -147,6 +155,7 @@ export function NoteBoard({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
         </SortableContext>
       )}
 
+      {activeId && <DropBin releaseLabel={t('bin.releaseNote')} />}
       <DragOverlay>{activeNote ? <div className="card overlay"><CardBody note={activeNote} progress={progress?.get(activeNote.id)} /></div> : null}</DragOverlay>
     </DndContext>
   );
