@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError } from '../lib/api.ts';
+import { formatDate } from '../lib/dates.ts';
 import { DEFAULT_SHORTCUT, savePrefs, type Account } from '../lib/prefs.ts';
 import { goPath } from '../lib/route.ts';
+import { SITE } from '../lib/site.ts';
 import { Form } from './Form.tsx';
 import { PasswordInput } from './PasswordInput.tsx';
 import { AuthShell } from './AuthShell.tsx';
@@ -475,15 +477,16 @@ function ResetPage() {
 }
 
 function PrivacyPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const sections = t('legal.sections', { returnObjects: true }) as [string, string][];
   return (
     <AuthShell title={t('legal.title')} wide>
+      <p className="muted small">{t('legal.updated', { date: formatDate(SITE.privacyUpdated, i18n.language) })}</p>
       <div className="legal">
         {sections.map(([h, p]) => (
           <section key={h}>
             <h2>{h}</h2>
-            <p>{p}</p>
+            <p>{p.replace('{{owner}}', SITE.owner)}</p>
           </section>
         ))}
       </div>

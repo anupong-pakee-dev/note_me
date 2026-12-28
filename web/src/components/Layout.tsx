@@ -10,6 +10,7 @@ import { Icon, type IconName } from './Icon.tsx';
 import { LanguageSwitch } from './LanguageSwitch.tsx';
 import { LogoutDialog } from './Logout.tsx';
 import type { Tab } from './NoteBoard.tsx';
+import { SiteFooter } from './SiteFooter.tsx';
 import { SyncIndicator } from './SyncIndicator.tsx';
 
 export type Page = Tab | 'settings';
@@ -153,6 +154,7 @@ export function Layout({ page, onTab, children }: { page: Page; onTab?: (t: Tab)
           {account && <AccountMenu name={name} email={account.email} onLogout={() => setLeaving(true)} />}
         </header>
         <main className="content">{children}</main>
+        <SiteFooter />
       </div>
 
       <nav className="tabbar" aria-label={t('tabs.label')}>

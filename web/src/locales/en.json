@@ -163,7 +163,6 @@
     "deleteConfirm": "Type your password to confirm",
     "deleteButton": "Delete my account for good",
     "deleted": "Account deleted",
-    "legal": "Terms and privacy policy",
     "appearance": "Appearance",
     "theme": "Theme"
   },
@@ -241,6 +240,7 @@
   },
   "legal": {
     "title": "Terms of use and privacy policy",
+    "updated": "Last updated {{date}}",
     "sections": [
       [
         "What this service is",
@@ -248,19 +248,31 @@
       ],
       [
         "What we store",
-        "Your e-mail, display name (if given), your password as a one-way hash, the notes and items you create, the devices you sign in from (browser/OS name), and security events such as sign-ins (never passwords or note content)."
+        "Your e-mail, display name (if given), your password as a one-way hash, the notes and items you create, the devices you sign in from (browser/OS name), and security events such as sign-ins, with the IP address (never passwords or note content)."
       ],
       [
         "Why",
-        "To run the service, sync your devices, send necessary e-mails (confirmation, password reset, security alerts) and prevent abuse. We do not sell or share your data."
+        "To run the service, sync your devices and prevent abuse. We do not sell your data, show ads or use outside tracking tools. E-mail is not switched on yet; once it is, it will only be used for what is needed, such as confirmation, password reset and security alerts."
+      ],
+      [
+        "One account with the budget app",
+        "This account also signs in to the personal budget app (beginning_me) by the same developer. When you use it, that app receives your e-mail, display name and language. Your notes are not sent to it, except text you choose to record as a money entry."
+      ],
+      [
+        "Cookies and data on this device",
+        "One cookie remembers that you are signed in, and a copy of your notes and settings is kept in the browser so the app works offline. On a device that is not yours, choose to clear its data when you sign out."
+      ],
+      [
+        "Where data is kept",
+        "On an outside provider's cloud servers in Singapore, over encrypted connections."
       ],
       [
         "Your rights (PDPA)",
-        "Export all your data in Settings, change your e-mail and name, and delete your account with all its data yourself. Copies in system backups expire with the backup cycle, at most 8 weeks."
+        "Export all your data in Settings, change your display name, and delete your account with all its data yourself. Copies in system backups expire with the backup cycle, at most 8 weeks."
       ],
       [
         "Retention",
-        "Accounts not confirmed within 7 days are deleted. Trashed notes are deleted after 30 days. Security logs are kept up to 1 year."
+        "Accounts not confirmed within 7 days are deleted. Trashed notes are deleted after 30 days. Security logs are kept up to 1 year, even after an account is deleted."
       ],
       [
         "Not allowed",
@@ -268,7 +280,7 @@
       ],
       [
         "Contact",
-        "For questions about personal data, contact the administrator of this server."
+        "For questions about personal data, contact the developer, {{owner}}."
       ]
     ],
     "back": "Back"
@@ -381,5 +393,10 @@
     "email": "This is not a valid e-mail, for example name@example.com",
     "tooShort": "Use at least {{min}} characters",
     "invalid": "This is not valid"
+  },
+  "footer": {
+    "rights": "All rights reserved",
+    "label": "Footer links",
+    "privacy": "Terms and privacy"
   }
 }

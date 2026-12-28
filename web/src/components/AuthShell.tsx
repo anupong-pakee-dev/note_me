@@ -4,6 +4,7 @@ import { AuthBackdrop } from './AuthBackdrop.tsx';
 import { Icon } from './Icon.tsx';
 import { LanguageSwitch } from './LanguageSwitch.tsx';
 import { PetalRain } from './PetalRain.tsx';
+import { SiteFooter } from './SiteFooter.tsx';
 
 /** The sakura landscape around every page outside the app: signing in, terms, 404. */
 export function AuthShell({ title, children, wide, plain, className = '' }: { title: string; children: ReactNode; wide?: boolean; plain?: boolean; className?: string }) {
@@ -50,6 +51,7 @@ export function AuthShell({ title, children, wide, plain, className = '' }: { ti
             {children}
           </main>
         </div>
+        <SiteFooter variant="auth" />
       </div>
       <PetalRain />
     </div>

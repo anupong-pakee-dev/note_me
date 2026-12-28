@@ -43,9 +43,6 @@ export function SettingsPage() {
           <DeleteAccountSection />
         </div>
       </div>
-      <p className="small">
-        <a className="link" href="/privacy" target="_blank" rel="noopener">{t('settings.legal')}</a>
-      </p>
     </Layout>
   );
 }
