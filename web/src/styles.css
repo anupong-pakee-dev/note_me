@@ -747,3 +747,10 @@ button.avatar { cursor: pointer; }
 /* On the way in from the linked app: one line, then the notes. */
 .entering { text-align: center; justify-items: center; }
 .entering p { margin: 0.75rem 0 0; font-weight: 600; }
+
+/* ---------- shown instead of an empty page when something failed ---------- */
+.crash { min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding: 2rem 1.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; text-align: center; }
+.crash h1, .crash p { margin: 0; }
+.crash p { max-width: 26rem; color: var(--muted); line-height: 1.6; }
+.page-loading { display: grid; place-items: center; min-height: 50vh; animation: page-loading 0.3s 0.4s both; }
+@keyframes page-loading { from { opacity: 0; } }

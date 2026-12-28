@@ -398,5 +398,10 @@
     "rights": "All rights reserved",
     "label": "Footer links",
     "privacy": "Terms and privacy"
+  },
+  "crash": {
+    "title": "This page could not be opened",
+    "body": "There may be a new version or a connection problem. Everything you saved is safe. Try loading the page again.",
+    "reload": "Load the page again"
   }
 }

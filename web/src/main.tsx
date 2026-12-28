@@ -13,6 +13,7 @@ import { i18nReady } from './lib/i18n.ts';
 import { startTheme } from './lib/theme.ts';
 import './styles.css';
 import { App } from './App.tsx';
+import { CrashGuard } from './components/CrashGuard.tsx';
 import { ConnectionToasts } from './components/Toasts.tsx';
 
 startTheme();
@@ -20,7 +21,9 @@ await i18nReady;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <CrashGuard>
+      <App />
+    </CrashGuard>
     <ConnectionToasts />
   </StrictMode>,
 );

@@ -1,11 +1,15 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { AuthMode, SignInResult } from './components/AuthPages.tsx';
+import { Blossom } from './components/Blossom.tsx';
+import { CrashScreen } from './components/CrashGuard.tsx';
+import { Layout } from './components/Layout.tsx';
 import { MainPage } from './components/MainPage.tsx';
 import { Toasts } from './components/Toasts.tsx';
 import { getAccount, loadPrefs, matchesShortcut, savePrefs, setAccount, type Account } from './lib/prefs.ts';
 import { startSync, stopSync } from './lib/sync.ts';
 import { closeUserDb, openUserDb, requestPersistentStorage } from './lib/db.ts';
 import { api } from './lib/api.ts';
+import { loadChunk } from './lib/loadChunk.ts';
 import { useRoute, navigate, usePath, goPath, FOCUS_CAPTURE } from './lib/route.ts';
 import { NotFound } from './components/NotFound.tsx';
 import { captureSsoRequest, clearSsoRequest, ssoRequest, SSO_PATH } from './lib/sso.ts';
@@ -13,9 +17,10 @@ import { ENTER_PATH } from './lib/ssoEnter.ts';
 import { SsoEnter } from './components/SsoEnter.tsx';
 
 // Pages that are not the notes board load on demand (the service worker still keeps them for offline use).
-const AuthPages = lazy(() => import('./components/AuthPages.tsx').then((m) => ({ default: m.AuthPages })));
-const SettingsPage = lazy(() => import('./components/SettingsPage.tsx').then((m) => ({ default: m.SettingsPage })));
-const SsoContinue = lazy(() => import('./components/SsoContinue.tsx').then((m) => ({ default: m.SsoContinue })));
+const AuthPages = lazy(() => loadChunk(() => import('./components/AuthPages.tsx')).then((m) => ({ default: m.AuthPages })));
+const loadSettings = () => import('./components/SettingsPage.tsx');
+const SettingsPage = lazy(() => loadChunk(loadSettings).then((m) => ({ default: m.SettingsPage })));
+const SsoContinue = lazy(() => loadChunk(() => import('./components/SsoContinue.tsx')).then((m) => ({ default: m.SsoContinue })));
 
 captureSsoRequest();
 
@@ -36,6 +41,7 @@ const ALWAYS_PUBLIC = new Set<AuthMode>(['verify', 'reset', 'privacy']);
 export function App() {
   const [account, setAcc] = useState<Account | null>(getAccount);
   const [readyFor, setReadyFor] = useState<string | null>(null);
+  const [dbFailedFor, setDbFailedFor] = useState<string | null>(null);
   const path = usePath();
   const mode = PUBLIC_PATHS[path];
 
@@ -43,9 +49,11 @@ export function App() {
   useEffect(() => {
     if (!account) return;
     let alive = true;
+    setDbFailedFor(null);
     openUserDb(account.id).then(
       () => alive && setReadyFor(account.id),
-      () => {}, // closed again before it finished opening (signed out meanwhile)
+      // Also when it was closed again before it finished opening (signed out meanwhile): then `alive` is false.
+      () => alive && setDbFailedFor(account.id),
     );
     return () => {
       alive = false;
@@ -140,12 +148,28 @@ export function App() {
       </>
     );
   }
-  if (readyFor !== account.id) return null;
+  if (dbFailedFor === account.id) return <CrashScreen />;
+  if (readyFor !== account.id) return <PageLoading />;
   return <Shell key={account.id} />;
+}
+
+/** Fades in after a moment, so quick loads don't flash. */
+function PageLoading() {
+  return (
+    <div className="page-loading" role="status">
+      <Blossom size={56} />
+    </div>
+  );
 }
 
 function Shell() {
   const route = useRoute();
+
+  // Fetch the settings page ahead of time: it then opens at once, also after a new release took its file away.
+  useEffect(() => {
+    const idle = window.setTimeout(() => void loadSettings().catch(() => {}), 1000);
+    return () => window.clearTimeout(idle);
+  }, []);
 
   useEffect(() => {
     startSync();
@@ -175,7 +199,13 @@ function Shell() {
   return (
     <>
       {route.name === 'settings' ? (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <Layout page="settings">
+              <PageLoading />
+            </Layout>
+          }
+        >
           <SettingsPage />
         </Suspense>
       ) : route.name === 'notfound' ? (

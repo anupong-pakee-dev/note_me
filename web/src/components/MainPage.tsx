@@ -7,12 +7,13 @@ import { NoteBoard, type Tab } from './NoteBoard.tsx';
 import { SakuraTree } from './SakuraTree.tsx';
 import { SearchResults } from './SearchResults.tsx';
 import { createBlankNote } from '../lib/repo.ts';
+import { loadChunk } from '../lib/loadChunk.ts';
 import { FOCUS_CAPTURE, openNote } from '../lib/route.ts';
 
 // The editor (with the to-do list and budget section) is its own file, fetched right
 // after the board shows so the first note still opens at once.
 const loadEditor = () => import('./NoteEditor.tsx');
-const NoteEditor = lazy(() => loadEditor().then((m) => ({ default: m.NoteEditor })));
+const NoteEditor = lazy(() => loadChunk(loadEditor).then((m) => ({ default: m.NoteEditor })));
 
 const TITLES: Record<Tab, string> = { inbox: 'tabs.inbox', active: 'tabs.all', trash: 'tabs.trash' };
 
@@ -23,7 +24,7 @@ export function MainPage({ noteId }: { noteId: string | null }) {
   const [includeTrash, setIncludeTrash] = useState(false);
 
   useEffect(() => {
-    const idle = window.setTimeout(() => void loadEditor(), 300);
+    const idle = window.setTimeout(() => void loadEditor().catch(() => {}), 300);
     return () => window.clearTimeout(idle);
   }, []);
 

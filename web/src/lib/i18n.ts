@@ -1,5 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { loadChunk } from './loadChunk.ts';
 import { loadPrefs, type Locale } from './prefs.ts';
 
 // Only the language in use is downloaded; the other loads when the person switches.
@@ -11,7 +12,7 @@ const LOCALES: Record<Locale, () => Promise<{ default: Record<string, unknown> }
 
 async function ensureLocale(lng: Locale): Promise<void> {
   if (i18n.hasResourceBundle(lng, 'translation')) return;
-  const { default: messages } = await LOCALES[lng]();
+  const { default: messages } = await loadChunk(LOCALES[lng]);
   i18n.addResourceBundle(lng, 'translation', messages);
 }
 
