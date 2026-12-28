@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { setup, login, anon, newUser, uuid, type TestEnv } from './helpers.ts';
+import { setup, login, anon, newUser, uuid, EMAIL, PASSWORD, type TestEnv } from './helpers.ts';
 
 const CLIENT_ID = 'budget';
 const SECRET = 'x'.repeat(40);
@@ -88,8 +88,42 @@ test('code exchange: secret, PKCE verifier, return address and single use are al
     // Expired code
     const v3 = verifier();
     const code3 = new URL((await authorize(api, v3)).body.redirect).searchParams.get('code');
-    env.db.prepare('UPDATE sso_codes SET expires_at = ?').run(new Date(Date.now() - 1000).toISOString());
+    await env.db.prepare('UPDATE sso_codes SET expires_at = ?').run(new Date(Date.now() - 1000).toISOString());
     assert.equal((await anon(env.app, 'POST', '/sso/token', { ...body, code: code3, code_verifier: v3 })).body.error.code, 'SSO_CODE_INVALID');
+  } finally {
+    await env.close();
+  }
+});
+
+test("the app's own sign-in page: password checked here, same account, throttled by the person's address", async () => {
+  const env = await setup({ env: SSO_ENV });
+  try {
+    const signIn = (extra: Record<string, unknown> = {}) =>
+      anon(env.app, 'POST', '/sso/login', {
+        client_id: CLIENT_ID, client_secret: SECRET, email: EMAIL, password: PASSWORD, ip: '203.0.113.7',
+        user_agent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/140.0 Safari/537.36', ...extra,
+      });
+
+    // Without the secret nothing is checked, not even the password.
+    const noSecret = await signIn({ client_secret: 'y'.repeat(40) });
+    assert.equal(noSecret.status, 401);
+    assert.equal(noSecret.body.error.code, 'SSO_CLIENT_INVALID');
+
+    const ok = await signIn();
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.user.id, env.userId);
+    const api = await login(env.app);
+    const devices = (await api('GET', '/account/sessions')).body.sessions as { id: string; device_label: string }[];
+    assert.equal(devices.find((d) => d.id === ok.body.session_id)?.device_label, 'Budget · Chrome · Windows');
+
+    assert.equal((await signIn({ password: 'wrong password' })).body.error.code, 'AUTH_INVALID_CREDENTIALS');
+    const tried = await env.db.prepare("SELECT ip FROM auth_attempts WHERE kind = 'login' AND success = 0").all();
+    assert.deepEqual(tried.map((r) => r.ip), ['203.0.113.7']);
+
+    let last = await signIn({ password: 'wrong password' });
+    for (let i = 0; i < 30 && last.status !== 429; i++) last = await signIn({ password: 'wrong password' });
+    assert.equal(last.body.error.code, 'AUTH_RATE_LIMITED');
+    assert.equal((await signIn()).status, 429, 'guessing here also slows the right password down');
   } finally {
     await env.close();
   }
@@ -139,7 +173,7 @@ test('suspension, a password change and revoking the device all end the app sess
 
     const api2 = await login(env.app, '10.0.0.2', 'owner@example.com', 'another long passphrase');
     const c = await signInClient(env, api2);
-    env.ctx.auth.setStatus('owner@example.com', 'suspended');
+    await env.ctx.auth.setStatus('owner@example.com', 'suspended');
     assert.equal((await check(c.session_id)).body.active, false);
   } finally {
     await env.close();

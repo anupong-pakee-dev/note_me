@@ -34,7 +34,7 @@ test('pull pages through changes and includes tombstones', async () => {
     const seen = new Set<string>();
     let pages = 0;
     for (;;) {
-      const p = env.ctx.notes.forUser(env.userId).pull(cursor, 7);
+      const p = await env.ctx.notes.forUser(env.userId).pull(cursor, 7);
       p.notes.forEach((n) => seen.add(n.id));
       cursor = p.cursor;
       pages++;

@@ -74,10 +74,10 @@ export function createLinkedService(client: SsoClient, notes: NotesService, fetc
   }
 
   /** The note must be the person's own (a note of someone else behaves as missing). */
-  function ownNote(userId: string, noteId: unknown): string {
+  async function ownNote(userId: string, noteId: unknown): Promise<string> {
     const id = str(noteId);
     if (!ID_RE.test(id)) throw new AppError(404, 'NOT_FOUND');
-    notes.forUser(userId).getNote(id); // throws NOT_FOUND
+    await notes.forUser(userId).getNote(id); // throws NOT_FOUND
     return id;
   }
 
@@ -85,11 +85,11 @@ export function createLinkedService(client: SsoClient, notes: NotesService, fetc
    * The note, and optionally some of its own to-do items (one ticked item, or the items
    * of a ticked total), as fields for the budget app.
    */
-  function source(userId: string, input: Record<string, unknown>): { note_id: string; note_item_ids?: string[] } {
-    const noteId = ownNote(userId, input.note_id);
+  async function source(userId: string, input: Record<string, unknown>): Promise<{ note_id: string; note_item_ids?: string[] }> {
+    const noteId = await ownNote(userId, input.note_id);
     if (input.item_ids === undefined || input.item_ids === null) return { note_id: noteId };
     if (!Array.isArray(input.item_ids) || input.item_ids.length > 120) throw new AppError(400, 'VALIDATION_FAILED', { item_ids: 'invalid' });
-    const own = new Set(notes.forUser(userId).getNote(noteId).items.map((it) => it.id));
+    const own = new Set((await notes.forUser(userId).getNote(noteId)).items.map((it) => it.id));
     const ids = [...new Set(input.item_ids.map(str))];
     if (ids.some((id) => !own.has(id))) throw new AppError(404, 'NOT_FOUND', { item_ids: 'not_found' });
     return { note_id: noteId, note_item_ids: ids };
@@ -97,7 +97,7 @@ export function createLinkedService(client: SsoClient, notes: NotesService, fetc
 
   return {
     async linksFor(userId: string, noteId: unknown): Promise<NoteLinks> {
-      const id = ownNote(userId, noteId);
+      const id = await ownNote(userId, noteId);
       const r = await call<Partial<NoteLinks>>('/entries/by-notes', { subject: userId, note_ids: [id] });
       return { entries: r.entries ?? [], deposits: r.deposits ?? [], goals: r.goals ?? [] };
     },
@@ -109,7 +109,7 @@ export function createLinkedService(client: SsoClient, notes: NotesService, fetc
     async addDeposit(userId: string, input: Record<string, unknown>): Promise<{ deposit: LinkedDeposit }> {
       return call('/savings/deposits', {
         subject: userId,
-        ...source(userId, input),
+        ...await source(userId, input),
         goal_id: input.goal_id,
         amount: input.amount,
         ...(input.occurred_on !== undefined ? { occurred_on: input.occurred_on } : {}),
@@ -119,7 +119,7 @@ export function createLinkedService(client: SsoClient, notes: NotesService, fetc
     async addEntry(userId: string, input: Record<string, unknown>): Promise<{ entry: LinkedEntry }> {
       return call('/entries', {
         subject: userId,
-        ...source(userId, input),
+        ...await source(userId, input),
         type: input.type,
         name: input.name,
         amount: input.amount,

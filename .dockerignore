@@ -3,4 +3,7 @@ node_modules
 web/dist
 data
 .env
+.env*.local
+.vercel
 .git
+server/dist

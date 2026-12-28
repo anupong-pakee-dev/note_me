@@ -5,13 +5,30 @@ services:
     env_file: .env
     environment:
       HOST: 0.0.0.0
-      DB_PATH: /data/notes.db
+      DATABASE_URL: postgres://note_me:${POSTGRES_PASSWORD:?set it in .env}@db:5432/note_me
       BACKUP_DIR: /data/backups
       TRUST_PROXY: "true"
     volumes:
       - ./data:/data
     expose:
       - "3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: note_me
+      POSTGRES_DB: note_me
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U note_me"]
+      interval: 5s
+      retries: 12
 
   # HTTPS อัตโนมัติ (Let's Encrypt) — แก้โดเมนใน Caddyfile
   caddy:
@@ -28,5 +45,6 @@ services:
       - app
 
 volumes:
+  pg_data:
   caddy_data:
   caddy_config:

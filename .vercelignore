@@ -1,0 +1,11 @@
+# Never uploaded by `vercel deploy`: local data and secrets. The leading slash matters:
+# server/src/modules/data is code and must go along.
+/data
+.env
+.env.*
+!.env.example
+/design
+node_modules
+/web/dist
+/web/dev-dist
+/server/dist

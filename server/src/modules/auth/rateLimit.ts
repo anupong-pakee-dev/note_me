@@ -31,13 +31,13 @@ const HOURLY: Record<Exclude<AttemptKind, 'login'>, { ip: number; email: number 
 export const emailHash = (email: string) => crypto.createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
 
 export function createRateLimiter(db: DB) {
-  function failures(column: 'ip' | 'email_hash', value: string, now: number): { count: number; last: number } {
+  async function failures(column: 'ip' | 'email_hash', value: string, now: number): Promise<{ count: number; last: number }> {
     const since = new Date(now - 24 * HOUR).toISOString();
-    const lastOk = db
+    const lastOk = await db
       .prepare(`SELECT MAX(attempted_at) t FROM auth_attempts WHERE kind = 'login' AND ${column} = ? AND success = 1`)
       .get(value) as Row;
     const from = lastOk?.t && lastOk.t > since ? String(lastOk.t) : since;
-    const row = db
+    const row = await db
       .prepare(`SELECT COUNT(*) n, MAX(attempted_at) last FROM auth_attempts WHERE kind = 'login' AND ${column} = ? AND success = 0 AND attempted_at > ?`)
       .get(value, from) as Row;
     return { count: Number(row.n), last: row.last ? Date.parse(String(row.last)) : 0 };
@@ -48,15 +48,15 @@ export function createRateLimiter(db: DB) {
 
   return {
     /** Milliseconds the caller must still wait before a login attempt (0 = may try now). */
-    loginRetryAfterMs(ip: string, email: string | null, now = Date.now()): number {
+    async loginRetryAfterMs(ip: string, email: string | null, now = Date.now()): Promise<number> {
       let wait = 0;
-      const byIp = failures('ip', ip, now);
+      const byIp = await failures('ip', ip, now);
       wait = Math.max(wait, backoff(byIp.count, LOGIN_FREE_PER_IP, LOGIN_MAX_DELAY_IP_MS, byIp.last, now));
       if (email) {
-        const byEmail = failures('email_hash', emailHash(email), now);
+        const byEmail = await failures('email_hash', emailHash(email), now);
         wait = Math.max(wait, backoff(byEmail.count, LOGIN_FREE_PER_EMAIL, LOGIN_MAX_DELAY_EMAIL_MS, byEmail.last, now));
       }
-      const g = db
+      const g = await db
         .prepare("SELECT COUNT(*) n, MAX(attempted_at) last FROM auth_attempts WHERE kind = 'login' AND success = 0 AND attempted_at > ?")
         .get(new Date(now - GLOBAL_WINDOW_MS).toISOString()) as Row;
       wait = Math.max(wait, backoff(Number(g.n), GLOBAL_FREE, MAX_DELAY_GLOBAL_MS, g.last ? Date.parse(String(g.last)) : 0, now));
@@ -64,23 +64,23 @@ export function createRateLimiter(db: DB) {
     },
 
     /** For sign-up, resend and forgot: milliseconds until another request is allowed. */
-    retryAfterMs(kind: Exclude<AttemptKind, 'login'>, ip: string, email: string | null, now = Date.now()): number {
+    async retryAfterMs(kind: Exclude<AttemptKind, 'login'>, ip: string, email: string | null, now = Date.now()): Promise<number> {
       const limits = HOURLY[kind];
       const since = new Date(now - HOUR).toISOString();
-      const check = (column: 'ip' | 'email_hash', value: string, max: number) => {
-        const rows = db
+      const check = async (column: 'ip' | 'email_hash', value: string, max: number) => {
+        const rows = await db
           .prepare(`SELECT attempted_at FROM auth_attempts WHERE kind = ? AND ${column} = ? AND attempted_at > ? ORDER BY attempted_at DESC LIMIT ?`)
           .all(kind, value, since, max) as Row[];
         if (rows.length < max) return 0;
         return Date.parse(String(rows[max - 1]!.attempted_at)) + HOUR - now;
       };
-      let wait = check('ip', ip, limits.ip);
-      if (email) wait = Math.max(wait, check('email_hash', emailHash(email), limits.email));
+      let wait = await check('ip', ip, limits.ip);
+      if (email) wait = Math.max(wait, await check('email_hash', emailHash(email), limits.email));
       return Math.max(0, wait);
     },
 
-    record(kind: AttemptKind, ip: string, email: string | null, success: boolean): void {
-      db.prepare('INSERT INTO auth_attempts (kind, ip, email_hash, attempted_at, success) VALUES (?, ?, ?, ?, ?)').run(
+    async record(kind: AttemptKind, ip: string, email: string | null, success: boolean): Promise<void> {
+      await db.prepare('INSERT INTO auth_attempts (kind, ip, email_hash, attempted_at, success) VALUES (?, ?, ?, ?, ?)').run(
         kind, ip, email ? emailHash(email) : null, nowIso(), success ? 1 : 0,
       );
     },

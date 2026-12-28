@@ -33,7 +33,7 @@ export function notesRoutes(app: FastifyInstance, ctx: AppContext): void {
     const id = typeof b.id === 'string' ? b.id : crypto.randomUUID();
     if (!ID_RE.test(id)) throw new AppError(400, 'VALIDATION_FAILED', { id: 'invalid' });
     const { id: _ignored, ...changes } = b;
-    notes.apply({ table: 'notes', op: 'upsert', id, changes });
+    await notes.apply({ table: 'notes', op: 'upsert', id, changes });
     reply.code(201);
     return notes.getNote(id);
   });
@@ -43,16 +43,16 @@ export function notesRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.patch('/notes/:id', async (req) => {
     const notes = scoped(req);
     const id = idParam(req.params);
-    notes.getNote(id);
+    await notes.getNote(id);
     const { kind, base_version, ...changes } = (req.body ?? {}) as Record<string, unknown>;
     if (kind !== undefined) {
       if (kind !== 'note' && kind !== 'todo') throw new AppError(400, 'VALIDATION_FAILED', { kind: 'invalid' });
-      notes.setKind(id, kind);
+      await notes.setKind(id, kind);
     }
     if (Object.keys(changes).length) {
-      const r = notes.apply({ table: 'notes', op: 'upsert', id, changes, base_version: typeof base_version === 'number' ? base_version : null });
+      const r = await notes.apply({ table: 'notes', op: 'upsert', id, changes, base_version: typeof base_version === 'number' ? base_version : null });
       rejectIfFailed(r);
-      return { ...notes.getNote(id), conflict_copy_id: r.conflict_copy_id ?? null };
+      return { ...await notes.getNote(id), conflict_copy_id: r.conflict_copy_id ?? null };
     }
     return notes.getNote(id);
   });
@@ -66,22 +66,22 @@ export function notesRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.delete('/notes/:id', async (req) => {
     const notes = scoped(req);
     const id = idParam(req.params);
-    notes.getNote(id);
-    notes.apply({ table: 'notes', op: 'upsert', id, changes: { deleted_at: new Date().toISOString() } });
+    await notes.getNote(id);
+    await notes.apply({ table: 'notes', op: 'upsert', id, changes: { deleted_at: new Date().toISOString() } });
     return { ok: true };
   });
 
   app.post('/notes/:id/items', async (req, reply) => {
     const notes = scoped(req);
     const noteId = idParam(req.params);
-    const note = notes.getNote(noteId);
+    const note = await notes.getNote(noteId);
     const b = (req.body ?? {}) as Record<string, unknown>;
     const id = typeof b.id === 'string' ? b.id : crypto.randomUUID();
     if (!ID_RE.test(id)) throw new AppError(400, 'VALIDATION_FAILED', { id: 'invalid' });
     const last = note.items.reduce<string | null>((max, i) => (max === null || i.position > max ? i.position : max), null);
     const changes = { position: keyBetween(last, null), ...b, note_id: noteId };
     delete (changes as Record<string, unknown>).id;
-    rejectIfFailed(notes.apply({ table: 'items', op: 'upsert', id, changes }));
+    rejectIfFailed(await notes.apply({ table: 'items', op: 'upsert', id, changes }));
     reply.code(201);
     return notes.getItem(id);
   });
@@ -89,11 +89,11 @@ export function notesRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.patch('/items/:id', async (req) => {
     const notes = scoped(req);
     const id = idParam(req.params);
-    notes.getItem(id);
+    await notes.getItem(id);
     const { base_version, note_id: _n, ...changes } = (req.body ?? {}) as Record<string, unknown>;
-    const r = notes.apply({ table: 'items', op: 'upsert', id, changes, base_version: typeof base_version === 'number' ? base_version : null });
+    const r = await notes.apply({ table: 'items', op: 'upsert', id, changes, base_version: typeof base_version === 'number' ? base_version : null });
     rejectIfFailed(r);
-    return { ...notes.getItem(id), conflict_copy_id: r.conflict_copy_id ?? null };
+    return { ...await notes.getItem(id), conflict_copy_id: r.conflict_copy_id ?? null };
   });
 
   app.post('/items/:id/move', async (req) => {
@@ -105,8 +105,8 @@ export function notesRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.delete('/items/:id', async (req) => {
     const notes = scoped(req);
     const id = idParam(req.params);
-    notes.getItem(id);
-    notes.apply({ table: 'items', op: 'upsert', id, changes: { deleted_at: new Date().toISOString() } });
+    await notes.getItem(id);
+    await notes.apply({ table: 'items', op: 'upsert', id, changes: { deleted_at: new Date().toISOString() } });
     return { ok: true };
   });
 
@@ -121,24 +121,24 @@ export function notesRoutes(app: FastifyInstance, ctx: AppContext): void {
   });
 
   // Trash (E)
-  app.get('/trash', async (req) => ({ notes: scoped(req).listTrash() }));
+  app.get('/trash', async (req) => ({ notes: await scoped(req).listTrash() }));
 
   app.post('/trash/:id/restore', async (req) => {
     const notes = scoped(req);
     const id = idParam(req.params);
-    const n = notes.getNote(id);
+    const n = await notes.getNote(id);
     if (!n.deleted_at) throw new AppError(409, 'NOT_IN_TRASH');
-    notes.apply({ table: 'notes', op: 'upsert', id, changes: { deleted_at: null } });
+    await notes.apply({ table: 'notes', op: 'upsert', id, changes: { deleted_at: null } });
     return notes.getNote(id);
   });
 
   app.delete('/trash/:id', async (req) => {
     const notes = scoped(req);
     const id = idParam(req.params);
-    notes.getNote(id);
-    notes.apply({ table: 'notes', op: 'purge', id });
+    await notes.getNote(id);
+    await notes.apply({ table: 'notes', op: 'purge', id });
     return { ok: true };
   });
 
-  app.delete('/trash', async (req) => ({ purged: scoped(req).emptyTrash() }));
+  app.delete('/trash', async (req) => ({ purged: await scoped(req).emptyTrash() }));
 }

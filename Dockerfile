@@ -8,10 +8,10 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# --- runtime: Node only (SQLite and argon2 are built into Node) ---
+# --- runtime: Node only (argon2 is built into Node); the data is in PostgreSQL (DATABASE_URL) ---
 FROM node:24-alpine
 WORKDIR /app
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 DB_PATH=/data/notes.db BACKUP_DIR=/data/backups TRUST_PROXY=true
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 PGLITE_DIR=/data/pg BACKUP_DIR=/data/backups TRUST_PROXY=true
 COPY package.json package-lock.json ./
 COPY server/package.json server/
 COPY web/package.json web/

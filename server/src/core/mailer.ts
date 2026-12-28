@@ -79,9 +79,9 @@ const MAX_ATTEMPTS = 8;
 
 export function createMailer(db: DB, transport: Transport) {
   return {
-    enqueue(to: string, template: MailTemplate, locale: string, data: Data = {}): void {
+    async enqueue(to: string, template: MailTemplate, locale: string, data: Data = {}): Promise<void> {
       const now = nowIso();
-      db.prepare('INSERT INTO mail_outbox (to_addr, template, locale, data, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+      await db.prepare('INSERT INTO mail_outbox (to_addr, template, locale, data, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
         to, template, locale === 'en' ? 'en' : 'th', JSON.stringify(data), now, now,
       );
     },
@@ -93,30 +93,35 @@ export function createMailer(db: DB, transport: Transport) {
 
     /** Scheduled: sends what is due; failures are retried later. */
     async flush(now = new Date()): Promise<string> {
-      const due = db
+      const due = await db
         .prepare('SELECT * FROM mail_outbox WHERE sent_at IS NULL AND attempts < ? AND next_attempt_at <= ? ORDER BY id LIMIT 50')
         .all(MAX_ATTEMPTS, now.toISOString()) as Row[];
       let sent = 0;
       let failed = 0;
       for (const r of due) {
+        // Claimed first, so two processes never send the same mail; a crash here means another try in 5 minutes.
+        const claimed = await db
+          .prepare('UPDATE mail_outbox SET next_attempt_at = ? WHERE id = ? AND sent_at IS NULL AND next_attempt_at = ?')
+          .run(new Date(now.getTime() + 5 * 60_000).toISOString(), r.id, r.next_attempt_at);
+        if (!claimed.changes) continue;
         const data = JSON.parse(String(r.data)) as Data;
         const { subject, text } = this.render(r.template as MailTemplate, String(r.locale), data);
         try {
           await transport({ to: String(r.to_addr), subject, text, template: r.template as MailTemplate, data });
           // Links carry secrets: once sent, the stored copy of the data is dropped.
-          db.prepare("UPDATE mail_outbox SET sent_at = ?, data = '{}', last_error = NULL WHERE id = ?").run(nowIso(), r.id);
+          await db.prepare("UPDATE mail_outbox SET sent_at = ?, data = '{}', last_error = NULL WHERE id = ?").run(nowIso(), r.id);
           sent++;
         } catch (err) {
           const attempts = Number(r.attempts) + 1;
           const next = new Date(now.getTime() + Math.min(60_000 * 2 ** attempts, 6 * 3600_000)).toISOString();
-          db.prepare('UPDATE mail_outbox SET attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?').run(
+          await db.prepare('UPDATE mail_outbox SET attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?').run(
             attempts, next, String(err instanceof Error ? err.message : err).slice(0, 500), r.id,
           );
           failed++;
         }
       }
       // Sent mail older than 30 days is removed.
-      db.prepare('DELETE FROM mail_outbox WHERE sent_at IS NOT NULL AND sent_at < ?').run(new Date(now.getTime() - 30 * 86_400_000).toISOString());
+      await db.prepare('DELETE FROM mail_outbox WHERE sent_at IS NOT NULL AND sent_at < ?').run(new Date(now.getTime() - 30 * 86_400_000).toISOString());
       return `sent=${sent} failed=${failed}`;
     },
   };

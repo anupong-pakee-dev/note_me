@@ -29,22 +29,33 @@ export interface AppContext {
 }
 
 /** Builds every module. Modules talk through service interfaces and events only. */
-export function createContext(
+export async function createContext(
   config: Config,
   db: DB,
   log: (msg: string, err?: unknown) => void = () => {},
-  opts: { transport?: Transport; fetch?: typeof fetch } = {},
-): AppContext {
+  opts: {
+    transport?: Transport;
+    fetch?: typeof fetch;
+    /** Keeps the process alive for work that goes on after the response (Vercel's waitUntil). */
+    background?: (work: Promise<void>) => void;
+  } = {},
+): Promise<AppContext> {
   const events = new EventBus();
   const scheduler = new Scheduler(db, log);
   const transport = opts.transport ?? createTransport(config.mail.transport, config.mail.from, (m) => log(m));
   const baseMailer = createMailer(db, transport);
-  // Mail goes out right after the request, without the request waiting for it.
+  // Mail goes out once its change is saved, without the request waiting for it.
+  // One run after the other: a mail queued during a run gets the next one.
+  let sending: Promise<void> = Promise.resolve();
+  const sendSoon = () => {
+    sending = sending.then(() => scheduler.runNow('send-mail')).catch((err: unknown) => log('sending mail failed', err));
+    opts.background?.(sending);
+  };
   const mailer: Mailer = {
     ...baseMailer,
-    enqueue(...args) {
-      baseMailer.enqueue(...args);
-      if (config.jobsEnabled) setImmediate(() => void scheduler.runNow('send-mail'));
+    async enqueue(...args) {
+      await baseMailer.enqueue(...args);
+      if (config.jobsEnabled) db.afterCommit(sendSoon);
     },
   };
   const auth = createAuthService(db, mailer, {
@@ -54,8 +65,7 @@ export function createContext(
     unverifiedDays: config.unverifiedDays,
   });
   const notes = createNotesService(db, events, { locale: (uid) => auth.locale(uid), trashDays: config.trashDays, quota: config.quota });
-  const search = config.features.search !== false ? createSearchService(db, events) : null;
-  search?.ensureIndex();
+  const search = config.features.search !== false ? createSearchService(db) : null;
   const data = createDataService(db, events, { quota: config.quota });
 
   scheduler.add({ name: 'send-mail', isDue: every(60_000), run: () => mailer.flush() });

@@ -72,7 +72,7 @@
     "deleted": "Moved to trash",
     "inTrashBanner": "This note is in the trash",
     "empty": "(empty)",
-    "dragHint": "Drag to reorder, or press Space and use the arrow keys"
+    "dragHint": "Drag to reorder, drag to the bottom of the screen to move to trash, or press Space and use the arrow keys"
   },
   "todo": {
     "addItem": "Add item",
@@ -88,6 +88,11 @@
     "inbox": "Inbox is empty — jot anything in the box above and sort it out later",
     "all": "No notes yet — create one or move some from the Inbox",
     "trash": "Trash is empty"
+  },
+  "bin": {
+    "drag": "Drag here to delete",
+    "releaseNote": "Release to move to trash",
+    "releaseItem": "Release to delete"
   },
   "dropToAll": "Drop to move to All",
   "trash": {
@@ -133,7 +138,7 @@
     "storageNotPersisted": "The browser may clear local data if unused for a long time. Install the app to your home screen (your data is still on the server)",
     "resync": "Re-download everything from the server",
     "logout": "Sign out",
-    "clearLocal": "Also clear data stored on this device (for devices that aren't yours)",
+    "clearLocal": "Also clear data stored on this device",
     "unsyncedWarning": "{{count}} changes haven't synced yet and will be lost if you clear this device now",
     "needsOnline": "You need to be online for this section",
     "saved": "Saved",

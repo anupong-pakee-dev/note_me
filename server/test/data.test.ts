@@ -2,9 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { unzipSync, strFromU8 } from 'fflate';
 import { setup, login, uuid, EMAIL, PASSWORD } from './helpers.ts';
 import { listBackups, restoreBackup, runBackup, selectToKeep } from '../src/modules/data/backup.ts';
+import { importSqlite } from '../src/modules/data/importSqlite.ts';
+import { hashPassword } from '../src/modules/auth/password.ts';
 import { openDb } from '../src/db/index.ts';
 import { rollback, migrate } from '../src/db/migrate.ts';
 
@@ -90,17 +93,26 @@ test('backup (encrypted) -> restore on a clean machine works', async () => {
     assert.match(detail, /offsite=not_configured/);
     const files = listBackups(env.config.backup.dir);
     assert.equal(files.length, 1);
-    assert.ok(files[0]!.name.endsWith('.db.enc'));
+    assert.ok(files[0]!.name.endsWith('.json.gz.enc'));
     assert.ok(!fs.readFileSync(files[0]!.path).includes(Buffer.from('ข้อมูลสำคัญ')), 'backup is encrypted');
 
-    const cleanDb = path.join(env.dir, 'clean', 'restored.db');
-    assert.throws(() => restoreBackup(files[0]!.path, cleanDb), /encrypted/);
-    assert.throws(() => restoreBackup(files[0]!.path, cleanDb, 'wrong key'));
-    const r = restoreBackup(files[0]!.path, cleanDb, 'test backup key');
-    assert.equal(r.notes, 1);
-    const db = openDb(cleanDb);
-    assert.equal((db.prepare('SELECT body FROM notes WHERE id = ?').get(id) as any).body, 'ข้อมูลสำคัญ');
-    db.close();
+    // a clean machine: an empty database, only the file and the key
+    const clean = await openDb({});
+    await migrate(clean);
+    const cfg = { ...env.config.backup, dir: path.join(env.dir, 'clean') };
+    await assert.rejects(restoreBackup(clean, files[0]!.path, { ...cfg, encryptionKey: undefined }), /encrypted/);
+    await assert.rejects(restoreBackup(clean, files[0]!.path, { ...cfg, encryptionKey: 'wrong key' }));
+    const r = await restoreBackup(clean, files[0]!.path, cfg);
+    assert.deepEqual(r, { notes: 1, previous: null });
+    assert.equal((await clean.prepare('SELECT body FROM notes WHERE id = ?').get(id))!.body, 'ข้อมูลสำคัญ');
+    // ids the database hands out go on after the restored ones
+    await clean.prepare("INSERT INTO audit_log (event, created_at) VALUES ('after', 'x')").run();
+
+    // over existing data: that data is saved first, then replaced
+    const second = await restoreBackup(clean, files[0]!.path, cfg);
+    assert.ok(second.previous && fs.existsSync(second.previous));
+    assert.equal(await clean.prepare("SELECT 1 FROM audit_log WHERE event = 'after'").get(), undefined);
+    await clean.close();
   } finally {
     await env.close();
   }
@@ -124,7 +136,7 @@ test('retention keeps 14 daily and 8 weekly backups', () => {
   const files = [];
   for (let i = 0; i < 120; i++) {
     const d = new Date(Date.UTC(2026, 11, 10) - i * 86_400_000).toISOString().slice(0, 10);
-    files.push({ name: `notes-${d}T200000Z.db`, path: '', date: d, size: 1 });
+    files.push({ name: `notes-${d}T200000Z.json.gz`, path: '', date: d, size: 1 });
   }
   const keep = selectToKeep(files, 14, 8);
   assert.equal(keep.size, 22);
@@ -134,42 +146,54 @@ test('retention keeps 14 daily and 8 weekly backups', () => {
 test('migrations are reversible', async () => {
   const env = await setup({ user: false });
   try {
-    const cols = (t: string) => (env.db.prepare(`PRAGMA table_info(${t})`).all() as any[]).map((c) => c.name);
-    rollback(env.db, 1); // single sign-on off
-    assert.ok(!cols('sessions').includes('client_id'));
-    assert.equal(env.db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name = 'sso_codes'").get()!.n, 0);
-    rollback(env.db, 1); // multi-user -> single user
-    assert.ok(!cols('notes').includes('user_id'));
-    rollback(env.db, 1);
-    assert.equal(env.db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name = 'notes'").get()!.n, 0);
-    migrate(env.db);
-    assert.ok(cols('notes').includes('user_id'));
-    assert.ok(cols('sessions').includes('client_id'));
+    const has = async (table: string) => (await env.db.prepare('SELECT to_regclass(?) t').get(table))!.t !== null;
+    assert.ok(await has('notes'));
+    assert.deepEqual(await migrate(env.db), [], 'nothing left to do');
+    assert.deepEqual(await rollback(env.db, 1), ['001_init']);
+    assert.ok(!(await has('notes')));
+    assert.deepEqual(await migrate(env.db), ['001_init']);
+    assert.ok(await has('notes'));
   } finally {
     await env.close();
   }
 });
 
-test('upgrade from the single-user version keeps the data under one account', async () => {
+test('a SQLite file of version 1.0 moves over: accounts, passwords, order and sync position', async () => {
   const env = await setup({ user: false });
   try {
-    rollback(env.db, 2); // back to the single-user schema
+    const file = path.join(env.dir, 'old.db');
+    const old = new DatabaseSync(file);
     const now = new Date().toISOString();
-    env.db.prepare("INSERT INTO users (id, password_hash, locale, settings, created_at, updated_at) VALUES (1, 'h', 'en', '{}', ?, ?)").run(now, now);
-    env.db.prepare("INSERT INTO notes (id, title, body, position, server_seq, created_at, updated_at) VALUES ('note-0001', 'old', 'ข้อมูลเดิม', 'a0', 1, ?, ?)").run(now, now);
-    env.db.prepare("INSERT INTO todo_items (id, note_id, text, position, server_seq, created_at, updated_at) VALUES ('item-0001', 'note-0001', 'x', 'a0', 2, ?, ?)").run(now, now);
-    migrate(env.db);
-    const u = env.db.prepare('SELECT * FROM users').all() as any[];
-    assert.equal(u.length, 1);
-    assert.equal(u[0].email, 'owner@note-me.invalid');
-    assert.equal(u[0].locale, 'en');
-    assert.ok(u[0].email_verified_at);
-    assert.equal((env.db.prepare('SELECT user_id FROM notes').get() as any).user_id, u[0].id);
-    assert.equal((env.db.prepare('SELECT user_id FROM todo_items').get() as any).user_id, u[0].id);
-    assert.equal(env.ctx.notes.forUser(u[0].id).getNote('note-0001').items.length, 1);
-    // a second account makes rolling back impossible (it would lose data)
-    await env.ctx.auth.adminCreateUser('second@example.com', PASSWORD);
-    assert.throws(() => rollback(env.db, 2), /more than one account/);
+    old.exec(`
+      CREATE TABLE schema_migrations (id TEXT, applied_at TEXT);
+      INSERT INTO schema_migrations VALUES ('001_init', ''), ('002_multi_user', ''), ('003_sso', '');
+      CREATE TABLE sync_counter (id INTEGER, seq INTEGER);
+      INSERT INTO sync_counter VALUES (1, 41);
+      CREATE TABLE users (id TEXT, email TEXT, email_verified_at TEXT, password_hash TEXT, display_name TEXT, status TEXT, locale TEXT, settings TEXT, created_at TEXT, updated_at TEXT);
+      CREATE TABLE notes (id TEXT, user_id TEXT, kind TEXT, title TEXT, body TEXT, status TEXT, position TEXT, meta TEXT, version INTEGER, server_seq INTEGER, created_at TEXT, updated_at TEXT, deleted_at TEXT);
+      CREATE TABLE todo_items (id TEXT, user_id TEXT, note_id TEXT, text TEXT, done INTEGER, done_at TEXT, position TEXT, version INTEGER, server_seq INTEGER, created_at TEXT, updated_at TEXT, deleted_at TEXT);
+      CREATE TABLE tombstones (tbl TEXT, id TEXT, user_id TEXT, server_seq INTEGER, purged_at TEXT);
+      CREATE TABLE applied_mutations (user_id TEXT, mid TEXT, result TEXT, applied_at TEXT);
+      CREATE TABLE invites (code_hash TEXT, created_at TEXT, expires_at TEXT, used_at TEXT, used_by TEXT);
+    `);
+    old.prepare("INSERT INTO users VALUES ('user-1', ?, ?, ?, 'ฉัน', 'active', 'th', '{\"a\":1}', ?, ?)").run(EMAIL, now, await hashPassword(PASSWORD), now, now);
+    const note = old.prepare("INSERT INTO notes VALUES (?, 'user-1', 'todo', ?, ?, 'active', ?, '{}', 3, 40, ?, ?, NULL)");
+    note.run('note-0001', 'หนึ่ง', "it's \\ \"quoted\"\n?1 \0 😀", 'a1', now, now);
+    note.run('note-0002', 'สอง', '', 'Zz', now, now);
+    old.prepare("INSERT INTO todo_items VALUES ('item-0001', 'user-1', 'note-0001', 'ทำ', 1, ?, 'a0', 1, 41, ?, ?, NULL)").run(now, now, now);
+    old.close();
+
+    assert.deepEqual(await importSqlite(env.db, file), { users: 1, notes: 2, items: 1 });
+    const api = await login(env.app); // the old password works
+    const list = (await api('GET', '/notes')).body.notes;
+    assert.deepEqual(list.map((n: any) => n.id), ['note-0002', 'note-0001'], 'byte order, like the browser');
+    assert.equal(list[1].body, "it's \\ \"quoted\"\n?1  😀");
+    assert.deepEqual(list[1].progress, { done: 1, total: 1 });
+    // a device that had synced everything gets only what is new
+    assert.equal((await api('GET', '/sync/pull?cursor=41')).body.notes.length, 0);
+    await api('POST', '/notes', { title: 'new' });
+    assert.equal((await api('GET', '/sync/pull?cursor=41')).body.notes.length, 1);
+    await assert.rejects(importSqlite(env.db, file), /already has accounts/);
   } finally {
     await env.close();
   }

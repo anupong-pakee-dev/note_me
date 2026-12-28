@@ -18,7 +18,7 @@ test('IDOR: every endpoint treats another user\'s data as missing (404) and leav
     const item = (await b('POST', `/notes/${todo.id}/items`, { text: 'B item' })).body;
     const trashed = (await b('POST', '/notes', { title: 'B trash' })).body;
     await b('DELETE', `/notes/${trashed.id}`);
-    const before = JSON.stringify(env.db.prepare('SELECT * FROM notes ORDER BY id').all()) + JSON.stringify(env.db.prepare('SELECT * FROM todo_items ORDER BY id').all());
+    const before = JSON.stringify(await env.db.prepare('SELECT * FROM notes ORDER BY id').all()) + JSON.stringify(await env.db.prepare('SELECT * FROM todo_items ORDER BY id').all());
 
     const attempts: [string, string, unknown?][] = [
       ['GET', `/notes/${noteId}`],
@@ -73,7 +73,7 @@ test('IDOR: every endpoint treats another user\'s data as missing (404) and leav
     });
     assert.deepEqual(push.body.results.slice(0, 4).map((r: any) => r.status), ['rejected', 'rejected', 'rejected', 'rejected']);
 
-    const after = JSON.stringify(env.db.prepare("SELECT * FROM notes WHERE id != ? ORDER BY id").all(mine.id)) + JSON.stringify(env.db.prepare('SELECT * FROM todo_items ORDER BY id').all());
+    const after = JSON.stringify(await env.db.prepare("SELECT * FROM notes WHERE id != ? ORDER BY id").all(mine.id)) + JSON.stringify(await env.db.prepare('SELECT * FROM todo_items ORDER BY id').all());
     assert.equal(after, before, "B's rows are unchanged");
     // B still sees all of it, and no tombstone of B's rows reaches A
     assert.equal((await b('GET', `/notes/${noteId}`)).body.title, 'B secret');
@@ -147,9 +147,8 @@ test('delete account: all of the user\'s data goes, other users are untouched', 
     assert.equal((await b('GET', '/account/me')).status, 401);
     for (const table of ['users', 'notes', 'todo_items', 'sessions', 'tombstones', 'applied_mutations', 'email_tokens']) {
       const col = table === 'users' ? 'id' : 'user_id';
-      assert.equal(Number((env.db.prepare(`SELECT COUNT(*) n FROM ${table} WHERE ${col} = ?`).get(bId) as any).n), 0, table);
+      assert.equal(Number((await env.db.prepare(`SELECT COUNT(*) n FROM ${table} WHERE ${col} = ?`).get(bId) as any).n), 0, table);
     }
-    assert.equal(Number((env.db.prepare('SELECT COUNT(*) n FROM notes_fts WHERE user_id = ?').get(bId) as any).n), 0);
     assert.equal((await env.lastMail('b@example.com'))?.template, 'account_deleted');
     // A keeps everything
     assert.equal((await a('GET', '/notes')).body.notes.length, 1);
