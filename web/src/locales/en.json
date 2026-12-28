@@ -374,5 +374,12 @@
   "password": {
     "show": "Show password",
     "hide": "Hide password"
+  },
+  "form": {
+    "required": "Please fill in this field",
+    "accept": "Please accept the terms first",
+    "email": "This is not a valid e-mail, for example name@example.com",
+    "tooShort": "Use at least {{min}} characters",
+    "invalid": "This is not valid"
   }
 }

@@ -3,6 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError } from '../lib/api.ts';
 import { DEFAULT_SHORTCUT, savePrefs, type Account } from '../lib/prefs.ts';
 import { goPath } from '../lib/route.ts';
+import { Form } from './Form.tsx';
 import { PasswordInput } from './PasswordInput.tsx';
 import { AuthShell } from './AuthShell.tsx';
 
@@ -140,7 +141,7 @@ function LoginPage({ onSignedIn, ssoNotice }: { onSignedIn: (res: SignInResult) 
     <AuthShell title={t('login.title')}>
       <p className="muted">{t('login.subtitle')}</p>
       {ssoNotice && <p className="notice">{t('sso.loginNotice')}</p>}
-      <form className="stack" onSubmit={submit}>
+      <Form className="stack" onSubmit={submit}>
         <label className="field">
           <span>{t('login.email')}</span>
           <input type="email" name="email" autoComplete="username" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -171,7 +172,7 @@ function LoginPage({ onSignedIn, ssoNotice }: { onSignedIn: (res: SignInResult) 
         <button className="btn primary wide" type="submit" disabled={busy}>
           {busy ? t('login.submitting') : t('login.submit')}
         </button>
-      </form>
+      </Form>
       <p className="auth-links">
         <LinkButton to="/forgot-password">{t('login.forgot')}</LinkButton>
       </p>
@@ -278,7 +279,7 @@ function RegisterPage() {
 
   return (
     <AuthShell title={t('auth.register.title')}>
-      <form className="stack" onSubmit={submit}>
+      <Form className="stack" onSubmit={submit}>
         <label className="field">
           <span>{t('login.email')}</span>
           <input type="email" autoComplete="email" autoFocus value={form.email} onChange={set('email')} maxLength={254} required />
@@ -311,10 +312,10 @@ function RegisterPage() {
         </label>
         {cfg?.captcha_site_key && <Captcha siteKey={cfg.captcha_site_key} onToken={setCaptcha} />}
         <ErrorText text={error} />
-        <button className="btn primary wide" type="submit" disabled={busy || !form.accept_terms || (!!cfg?.captcha_site_key && !captcha)}>
+        <button className="btn primary wide" type="submit" disabled={busy || (!!cfg?.captcha_site_key && !captcha)}>
           {busy ? t('auth.register.submitting') : t('auth.register.submit')}
         </button>
-      </form>
+      </Form>
       <p className="auth-links">
         {t('auth.register.haveAccount')} <LinkButton to="/login">{t('auth.register.toLogin')}</LinkButton>
       </p>
@@ -405,17 +406,17 @@ function ForgotPage() {
       {sent ? (
         <p className="ok" role="status">{t('auth.forgot.sent')}</p>
       ) : (
-        <form className="stack" onSubmit={submit}>
+        <Form className="stack" onSubmit={submit}>
           <p className="muted">{t('auth.forgot.body')}</p>
           <label className="field">
             <span>{t('login.email')}</span>
             <input type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} required />
           </label>
           <ErrorText text={error} />
-          <button className="btn primary wide" type="submit" disabled={!email}>
+          <button className="btn primary wide" type="submit">
             {t('auth.forgot.submit')}
           </button>
-        </form>
+        </Form>
       )}
       <p className="auth-links">
         <LinkButton to="/login">{t('auth.back')}</LinkButton>
@@ -450,7 +451,7 @@ function ResetPage() {
       {done ? (
         <p className="ok" role="status">{t('auth.reset.done')}</p>
       ) : (
-        <form className="stack" onSubmit={submit}>
+        <Form className="stack" onSubmit={submit}>
           <label className="field">
             <span>{t('settings.newPassword')}</span>
             <PasswordInput autoComplete="new-password" autoFocus minLength={PASSWORD_MIN} value={pw} onChange={(e) => setPw(e.target.value)} required />
@@ -464,7 +465,7 @@ function ResetPage() {
           <button className="btn primary wide" type="submit" disabled={!token}>
             {t('auth.reset.submit')}
           </button>
-        </form>
+        </Form>
       )}
       <p className="auth-links">
         <LinkButton to="/login">{t('auth.back')}</LinkButton>

@@ -8,6 +8,7 @@ import { formatDateTime } from '../lib/dates.ts';
 import { showToast } from '../lib/toast.ts';
 import { navigate } from '../lib/route.ts';
 import { THEME_PREFS, useThemePref } from '../lib/theme.ts';
+import { Form } from './Form.tsx';
 import { Icon } from './Icon.tsx';
 import { LanguageSwitch } from './LanguageSwitch.tsx';
 import { Layout } from './Layout.tsx';
@@ -92,26 +93,27 @@ function PasswordSection() {
   const [cur, setCur] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (next !== again) return setMsg({ ok: false, text: t('settings.passwordMismatch') });
+    if (next !== again) return setMsg(t('settings.passwordMismatch'));
     try {
       await api('POST', '/account/change-password', { current_password: cur, new_password: next });
       setCur('');
       setNext('');
       setAgain('');
-      setMsg({ ok: true, text: t('settings.passwordChanged') });
+      setMsg(null);
+      showToast(t('settings.passwordChanged'), { kind: 'success' });
     } catch (err) {
-      setMsg({ ok: false, text: errText(err) });
+      setMsg(errText(err));
     }
   }
 
   return (
     <section>
       <h2>{t('settings.password')}</h2>
-      <form className="stack" onSubmit={submit}>
+      <Form className="stack" onSubmit={submit}>
         <input type="email" autoComplete="username" value={getAccount()?.email ?? ''} readOnly hidden />
         <label className="field">
           <span>{t('settings.currentPassword')}</span>
@@ -126,8 +128,8 @@ function PasswordSection() {
           <PasswordInput autoComplete="new-password" minLength={10} value={again} onChange={(e) => setAgain(e.target.value)} required />
         </label>
         {msg && (
-          <p className={msg.ok ? 'ok' : 'error'} role="alert">
-            {msg.text}
+          <p className="error" role="alert">
+            {msg}
           </p>
         )}
         <div>
@@ -135,7 +137,7 @@ function PasswordSection() {
             {t('settings.changePassword')}
           </button>
         </div>
-      </form>
+      </Form>
     </section>
   );
 }
@@ -165,7 +167,7 @@ function DevicesSection() {
   return (
     <section>
       <h2>{t('settings.devices')}</h2>
-      {error && <p className="muted">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <ul className="list">
         {sessions?.map((s) => (
           <li key={s.id}>
@@ -193,17 +195,17 @@ function DevicesSection() {
 function DataSection() {
   const { t } = useTranslation();
   const errText = useErrorText();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
 
   async function onFile(file: File) {
     setMsg(null);
     try {
       const json = JSON.parse(await file.text());
       const r = await api<{ notes_added: number; notes_skipped: number }>('POST', '/data/import', json);
-      setMsg({ ok: true, text: t('settings.importResult', { added: r.notes_added, skipped: r.notes_skipped }) });
+      showToast(t('settings.importResult', { added: r.notes_added, skipped: r.notes_skipped }), { kind: 'success' });
       void syncNow();
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof SyntaxError ? t('errors.IMPORT_INVALID') : errText(err) });
+      setMsg(err instanceof SyntaxError ? t('errors.IMPORT_INVALID') : errText(err));
     }
   }
 
@@ -235,8 +237,8 @@ function DataSection() {
       </label>
       <p className="muted small">{t('settings.importHint')}</p>
       {msg && (
-        <p className={msg.ok ? 'ok' : 'error'} role="status">
-          {msg.text}
+        <p className="error" role="alert">
+          {msg}
         </p>
       )}
     </section>
@@ -316,15 +318,16 @@ function AccountSection() {
   const [name, setName] = useState(account?.display_name ?? '');
   const [newEmail, setNewEmail] = useState('');
   const [pw, setPw] = useState('');
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
 
   async function saveName() {
     try {
       const me = await api('PATCH', '/account/profile', { display_name: name });
       setAccount(me);
-      setMsg({ ok: true, text: t('settings.saved') });
+      setMsg(null);
+      showToast(t('settings.saved'), { kind: 'success' });
     } catch (err) {
-      setMsg({ ok: false, text: errText(err) });
+      setMsg(errText(err));
     }
   }
 
@@ -334,9 +337,10 @@ function AccountSection() {
       await api('POST', '/account/change-email', { new_email: newEmail, password: pw });
       setNewEmail('');
       setPw('');
-      setMsg({ ok: true, text: t('settings.changeEmailSent') });
+      setMsg(null);
+      showToast(t('settings.changeEmailSent'), { kind: 'success' });
     } catch (err) {
-      setMsg({ ok: false, text: errText(err) });
+      setMsg(errText(err));
     }
   }
 
@@ -355,7 +359,7 @@ function AccountSection() {
           {t('settings.saveName')}
         </button>
       </div>
-      <form className="stack" onSubmit={changeEmail}>
+      <Form className="stack" onSubmit={changeEmail}>
         <h3>{t('settings.changeEmail')}</h3>
         <label className="field">
           <span>{t('settings.newEmail')}</span>
@@ -370,10 +374,10 @@ function AccountSection() {
             {t('settings.changeEmail')}
           </button>
         </div>
-      </form>
+      </Form>
       {msg && (
-        <p className={msg.ok ? 'ok' : 'error'} role="status">
-          {msg.text}
+        <p className="error" role="alert">
+          {msg}
         </p>
       )}
     </section>
@@ -404,7 +408,7 @@ function DeleteAccountSection() {
     <section className="danger-zone">
       <h2>{t('settings.deleteAccount')}</h2>
       <p className="warn">{t('settings.deleteWarning')}</p>
-      <form className="stack" onSubmit={remove}>
+      <Form className="stack" onSubmit={remove}>
         <label className="field">
           <span>{t('settings.deleteConfirm')}</span>
           <PasswordInput autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required />
@@ -415,7 +419,7 @@ function DeleteAccountSection() {
             {t('settings.deleteButton')}
           </button>
         </div>
-      </form>
+      </Form>
     </section>
   );
 }

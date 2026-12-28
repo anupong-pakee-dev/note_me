@@ -238,6 +238,11 @@ mark { background: var(--accent-soft); color: var(--accent-text); border-radius:
 }
 .field input:focus { border-color: var(--accent-line); }
 .field input[aria-invalid='true'] { border-color: var(--neg); }
+.field-error { display: flex; align-items: center; gap: 0.35rem; color: var(--neg); font-size: 0.84rem; font-weight: 600; }
+.field-error svg { flex: none; }
+.check:has(.field-error) { flex-wrap: wrap; }
+.check > .field-error { flex-basis: 100%; }
+.check > span { flex: 1; min-width: 0; }
 
 /* ---------- app frame: side menu, or header + bottom tabs on phones ---------- */
 .brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 700; white-space: nowrap; }
