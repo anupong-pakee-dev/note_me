@@ -7,6 +7,7 @@ import { clearLocalData } from '../lib/repo.ts';
 import { navigate } from '../lib/route.ts';
 import { stopSync, syncNow } from '../lib/sync.ts';
 import { Confirm } from './Confirm.tsx';
+import { Icon } from './Icon.tsx';
 
 async function logout(clear: boolean): Promise<void> {
   if (!clear) await syncNow();
@@ -42,7 +43,7 @@ export function LogoutDialog({ onClose }: { onClose: () => void }) {
       </label>
       {clear && pending > 0 && (
         <p className="warn" role="alert">
-          ⚠ {t('settings.unsyncedWarning', { count: pending })}
+          <Icon name="warn" size={16} /> {t('settings.unsyncedWarning', { count: pending })}
         </p>
       )}
     </Confirm>

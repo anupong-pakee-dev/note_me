@@ -107,7 +107,7 @@ export function CardBody({ note, progress }: { note: Note; progress?: Progress }
         <ul className="card-items">
           {items.slice(0, 6).map((it) => (
             <li key={it.id} className={it.done ? 'done' : ''}>
-              <span className="box" aria-hidden="true">{it.done ? '☑' : '☐'}</span>
+              <span className="box" aria-hidden="true">{it.done && <Icon name="check" size={12} />}</span>
               {it.text || ' '}
             </li>
           ))}

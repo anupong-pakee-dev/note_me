@@ -32,6 +32,7 @@ const PATHS = {
   cloud: <path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 10.6a4 4 0 0 1-.8 7.9z" />,
   send: <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />,
   back: <path d="M19 12H5M11.5 5.5 5 12l6.5 6.5" />,
+  warn: <path d="M12 4 2.8 19.5h18.4zM12 10v4.5M12 17.2h.01" />,
   close: <path d="M18 6 6 18M6 6l12 12" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />,
   grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth={3} />,

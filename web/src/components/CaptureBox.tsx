@@ -78,7 +78,13 @@ export function CaptureBox({ autoFocus }: { autoFocus: boolean }) {
         </button>
       </div>
       <span className={`capture-hint ${flash ? 'flash' : ''}`} aria-live="polite">
-        {flash ? `✓ ${t('capture.saved')}` : t('capture.hint', { shortcut: loadPrefs().captureShortcut })}
+        {flash ? (
+          <>
+            <Icon name="check" size={15} /> {t('capture.saved')}
+          </>
+        ) : (
+          t('capture.hint', { shortcut: loadPrefs().captureShortcut })
+        )}
       </span>
     </div>
   );

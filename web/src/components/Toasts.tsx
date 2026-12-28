@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dismissToast, showToast, useToasts, type Toast } from '../lib/toast.ts';
 import { Blossom } from './Blossom.tsx';
+import { Icon } from './Icon.tsx';
 
 /** The stack of status notices, once per screen. */
 export function Toasts() {
@@ -54,7 +55,7 @@ function ToastCard({ t: n }: { t: Toast }) {
         </button>
       )}
       <button type="button" className="toast-close" aria-label={t('toast.close')} onClick={() => dismissToast(n.id)}>
-        ×
+        <Icon name="close" size={18} />
       </button>
       {n.duration !== null && (
         // Shows the time left; the clock itself is usePausableTimer (it also runs with reduced motion).
