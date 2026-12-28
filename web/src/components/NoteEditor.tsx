@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
 import { db } from '../lib/db.ts';
-import { restoreNote, setKind, updateNote } from '../lib/repo.ts';
+import { dropIfBlank, keepNote, restoreNote, setKind, updateNote } from '../lib/repo.ts';
 import { closeNote } from '../lib/route.ts';
 import { formatDateTime } from '../lib/dates.ts';
+import { Icon } from './Icon.tsx';
 import { TodoList } from './TodoList.tsx';
 import { deleteWithUndo } from './NoteCard.tsx';
 import { BudgetPanel } from './BudgetPanel.tsx';
@@ -81,7 +82,16 @@ export function NoteEditor({ id }: { id: string }) {
     setSaving(false);
   };
 
-  useEffect(() => () => void flush(), []); // save on close
+  // Save on close, and drop a new note nothing was written in. (Checked a moment later: in
+  // development React unmounts and mounts again at once.)
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+      void flush().then(() => window.setTimeout(() => !open.current && void dropIfBlank(id), 0));
+    };
+  }, []);
 
   const change = (patch: Partial<{ title: string; body: string }>) => {
     latest.current = { ...latest.current, ...patch };
@@ -117,32 +127,47 @@ export function NoteEditor({ id }: { id: string }) {
       <section className="editor" role="dialog" aria-modal="true" aria-label={note.title || t('note.untitled')}>
         <header className="editor-head">
           <button type="button" className="icon-btn" onClick={close} aria-label={t('note.close')}>
-            ←
+            <Icon name="back" size={22} />
           </button>
           <span className="muted small save-state" aria-live="polite">
             {saving ? t('note.saving') : t('note.saved')}
           </span>
           <div className="editor-actions">
+            <div className="seg" role="group" aria-label={t('note.kind')}>
+              {(['note', 'todo'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  className={note.kind === k ? 'on' : ''}
+                  aria-pressed={note.kind === k}
+                  title={note.kind === k ? undefined : t(k === 'todo' ? 'note.toTodo' : 'note.toNote')}
+                  onClick={async () => {
+                    if (note.kind === k) return;
+                    await flush();
+                    await setKind(id, k);
+                  }}
+                >
+                  <Icon name={k === 'todo' ? 'todo' : 'notes'} size={16} />
+                  {t(k === 'todo' ? 'note.kindTodo' : 'note.kindNote')}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
-              className="btn"
+              className="icon-btn danger-text"
+              aria-label={t('note.delete')}
+              title={t('note.delete')}
               onClick={async () => {
-                await flush();
-                await setKind(id, note.kind === 'note' ? 'todo' : 'note');
-              }}
-            >
-              {note.kind === 'note' ? `☑ ${t('note.toTodo')}` : `¶ ${t('note.toNote')}`}
-            </button>
-            <button
-              type="button"
-              className="btn danger-text"
-              onClick={async () => {
+                keepNote(id);
                 await flush();
                 deleteWithUndo(id);
                 closeNote();
               }}
             >
-              {t('note.delete')}
+              <Icon name="trash" size={20} />
+            </button>
+            <button type="button" className="btn primary" onClick={close}>
+              {t('note.done')}
             </button>
           </div>
         </header>
@@ -193,7 +218,10 @@ export function NoteEditor({ id }: { id: string }) {
         </div>
 
         {linkedApp && !note.deleted_at && (
-          <BudgetPanel noteId={id} app={linkedApp} title={title} body={note.kind === 'note' ? body : ''} isTodo={note.kind === 'todo'} beforeSend={flush} />
+          <BudgetPanel noteId={id} app={linkedApp} title={title} body={note.kind === 'note' ? body : ''} isTodo={note.kind === 'todo'} beforeSend={async () => {
+            keepNote(id);
+            await flush();
+          }} />
         )}
 
         <footer className="editor-foot muted small">

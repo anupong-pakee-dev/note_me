@@ -7,19 +7,19 @@ import '@fontsource/ibm-plex-sans-thai/thai-500.css';
 import '@fontsource/ibm-plex-sans-thai/latin-500.css';
 import '@fontsource/ibm-plex-sans-thai/thai-600.css';
 import '@fontsource/ibm-plex-sans-thai/latin-600.css';
-import '@fontsource/noto-serif-thai/thai-700.css';
-import '@fontsource/noto-serif-thai/latin-700.css';
+import '@fontsource/ibm-plex-sans-thai/thai-700.css';
+import '@fontsource/ibm-plex-sans-thai/latin-700.css';
 import { i18nReady } from './lib/i18n.ts';
+import { startTheme } from './lib/theme.ts';
 import './styles.css';
 import { App } from './App.tsx';
-import { SakuraScene } from './components/SakuraScene.tsx';
 import { ConnectionToasts } from './components/Toasts.tsx';
 
+startTheme();
 await i18nReady;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <SakuraScene />
     <App />
     <ConnectionToasts />
   </StrictMode>,

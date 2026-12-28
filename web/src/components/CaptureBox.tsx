@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { captureNote } from '../lib/repo.ts';
+import { Icon } from './Icon.tsx';
 import { FOCUS_CAPTURE } from '../lib/route.ts';
 import { loadPrefs } from '../lib/prefs.ts';
 
@@ -44,23 +45,38 @@ export function CaptureBox({ autoFocus }: { autoFocus: boolean }) {
       <label htmlFor="capture-input" className="sr-only">
         {t('capture.label')}
       </label>
-      <textarea
-        id="capture-input"
-        ref={ref}
-        rows={1}
-        value={text}
-        placeholder={t('capture.placeholder')}
-        enterKeyHint="done"
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
+      <div className="capture-row">
+        <textarea
+          id="capture-input"
+          ref={ref}
+          rows={1}
+          value={text}
+          placeholder={t('capture.placeholder')}
+          enterKeyHint="done"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void save();
+            } else if (e.key === 'Escape') {
+              ref.current?.blur();
+            }
+          }}
+        />
+        <button
+          type="button"
+          className="send-btn"
+          aria-label={t('capture.save')}
+          title={t('capture.save')}
+          disabled={!text.trim()}
+          onClick={() => {
             void save();
-          } else if (e.key === 'Escape') {
-            ref.current?.blur();
-          }
-        }}
-      />
+            ref.current?.focus();
+          }}
+        >
+          <Icon name="send" size={22} />
+        </button>
+      </div>
       <span className={`capture-hint ${flash ? 'flash' : ''}`} aria-live="polite">
         {flash ? `✓ ${t('capture.saved')}` : t('capture.hint', { shortcut: loadPrefs().captureShortcut })}
       </span>

@@ -1,15 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError } from '../lib/api.ts';
-import { db } from '../lib/db.ts';
 import { clearLocalData } from '../lib/repo.ts';
 import { DEFAULT_SHORTCUT, getAccount, loadPrefs, savePrefs, setAccount, shortcutFromEvent } from '../lib/prefs.ts';
 import { resetSyncCursor, stopSync, syncNow } from '../lib/sync.ts';
 import { formatDateTime } from '../lib/dates.ts';
 import { showToast } from '../lib/toast.ts';
 import { navigate } from '../lib/route.ts';
+import { THEME_PREFS, useThemePref } from '../lib/theme.ts';
+import { Icon } from './Icon.tsx';
 import { LanguageSwitch } from './LanguageSwitch.tsx';
+import { Layout } from './Layout.tsx';
+import { PasswordInput } from './PasswordInput.tsx';
+import { LogoutDialog } from './Logout.tsx';
 
 function useErrorText() {
   const { t } = useTranslation();
@@ -20,33 +23,29 @@ function useErrorText() {
 export function SettingsPage() {
   const { t } = useTranslation();
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="topbar-inner settings-head">
-          <button type="button" className="icon-btn" onClick={() => navigate('/')} aria-label={t('settings.back')}>
-            ←
-          </button>
-          <h1>{t('settings.title')}</h1>
+    <Layout page="settings">
+      <div className="page-head">
+        <h1>{t('settings.title')}</h1>
+      </div>
+      <div className="settings">
+        <div className="settings-col">
+          <AccountSection />
+          <LogoutSection />
+          <AppearanceSection />
+          <ShortcutSection />
+          <StorageSection />
         </div>
-      </header>
-      <main className="content settings">
-        <AccountSection />
-        <section>
-          <h2>{t('settings.language')}</h2>
-          <LanguageSwitch />
-        </section>
-        <ShortcutSection />
-        <PasswordSection />
-        <DevicesSection />
-        <DataSection />
-        <StorageSection />
-        <LogoutSection />
-        <DeleteAccountSection />
-        <p className="small">
-          <a className="link" href="/privacy" target="_blank" rel="noopener">{t('settings.legal')}</a>
-        </p>
-      </main>
-    </div>
+        <div className="settings-col">
+          <PasswordSection />
+          <DevicesSection />
+          <DataSection />
+          <DeleteAccountSection />
+        </div>
+      </div>
+      <p className="small">
+        <a className="link" href="/privacy" target="_blank" rel="noopener">{t('settings.legal')}</a>
+      </p>
+    </Layout>
   );
 }
 
@@ -116,15 +115,15 @@ function PasswordSection() {
         <input type="email" autoComplete="username" value={getAccount()?.email ?? ''} readOnly hidden />
         <label className="field">
           <span>{t('settings.currentPassword')}</span>
-          <input type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} required />
+          <PasswordInput autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} required />
         </label>
         <label className="field">
           <span>{t('settings.newPassword')}</span>
-          <input type="password" autoComplete="new-password" minLength={10} value={next} onChange={(e) => setNext(e.target.value)} required />
+          <PasswordInput autoComplete="new-password" minLength={10} value={next} onChange={(e) => setNext(e.target.value)} required />
         </label>
         <label className="field">
           <span>{t('settings.confirmPassword')}</span>
-          <input type="password" autoComplete="new-password" minLength={10} value={again} onChange={(e) => setAgain(e.target.value)} required />
+          <PasswordInput autoComplete="new-password" minLength={10} value={again} onChange={(e) => setAgain(e.target.value)} required />
         </label>
         {msg && (
           <p className={msg.ok ? 'ok' : 'error'} role="alert">
@@ -213,13 +212,16 @@ function DataSection() {
       <h2>{t('settings.data')}</h2>
       <div className="row wrap">
         <a className="btn" href="/api/v1/data/export?format=json" download>
+          <Icon name="download" size={18} />
           {t('settings.exportJson')}
         </a>
         <a className="btn" href="/api/v1/data/export?format=markdown" download>
+          <Icon name="download" size={18} />
           {t('settings.exportMarkdown')}
         </a>
       </div>
       <label className="file-btn btn">
+        <Icon name="upload" size={18} />
         {t('settings.import')}
         <input
           type="file"
@@ -268,37 +270,41 @@ function StorageSection() {
 
 function LogoutSection() {
   const { t } = useTranslation();
-  const [clear, setClear] = useState(false);
-  const pending = useLiveQuery(() => db.outbox.count(), [], 0);
-
-  async function logout() {
-    if (!clear) await syncNow();
-    try {
-      await api('POST', '/auth/logout');
-    } catch {
-      // Offline: the server session expires on its own or can be revoked from another device.
-    }
-    stopSync();
-    if (clear) await clearLocalData();
-    window.dispatchEvent(new Event('note-me:auth-lost'));
-    navigate('/');
-  }
-
+  const [asking, setAsking] = useState(false);
   return (
     <section>
       <h2>{t('settings.logout')}</h2>
-      <label className="check">
-        <input type="checkbox" checked={clear} onChange={(e) => setClear(e.target.checked)} />
-        {t('settings.clearLocal')}
-      </label>
-      {clear && pending > 0 && (
-        <p className="warn" role="alert">
-          ⚠ {t('settings.unsyncedWarning', { count: pending })}
-        </p>
-      )}
-      <button type="button" className="btn danger" onClick={() => void logout()}>
+      <p className="muted small">{t('logout.body')}</p>
+      <button type="button" className="btn" onClick={() => setAsking(true)}>
+        <Icon name="logout" size={18} />
         {t('settings.logout')}
       </button>
+      {asking && <LogoutDialog onClose={() => setAsking(false)} />}
+    </section>
+  );
+}
+
+function AppearanceSection() {
+  const { t } = useTranslation();
+  const [theme, setTheme] = useThemePref();
+  return (
+    <section>
+      <h2>{t('settings.appearance')}</h2>
+      <div className="setting-line">
+        <span>{t('settings.theme')}</span>
+        <div className="seg" role="group" aria-label={t('settings.theme')}>
+          {THEME_PREFS.map((p) => (
+            <button key={p} type="button" className={theme === p ? 'on' : ''} aria-pressed={theme === p} onClick={() => setTheme(p)}>
+              {t(`theme.${p}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="muted small">{t('theme.autoHint')}</p>
+      <div className="setting-line">
+        <span>{t('settings.language')}</span>
+        <LanguageSwitch />
+      </div>
     </section>
   );
 }
@@ -357,7 +363,7 @@ function AccountSection() {
         </label>
         <label className="field">
           <span>{t('settings.passwordToConfirm')}</span>
-          <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required />
+          <PasswordInput autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required />
         </label>
         <div>
           <button className="btn" type="submit">
@@ -401,7 +407,7 @@ function DeleteAccountSection() {
       <form className="stack" onSubmit={remove}>
         <label className="field">
           <span>{t('settings.deleteConfirm')}</span>
-          <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required />
+          <PasswordInput autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required />
         </label>
         {error && <p className="error" role="alert">{error}</p>}
         <div>

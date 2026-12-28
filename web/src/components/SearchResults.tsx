@@ -40,7 +40,7 @@ export function SearchResults(props: { query: string; includeTrash: boolean; onI
             <input type="checkbox" checked={includeTrash} onChange={(e) => props.onIncludeTrash(e.target.checked)} />
             {t('search.includeTrash')}
           </label>
-          <button type="button" className="btn" onClick={props.onClear}>
+          <button type="button" className="btn quiet" onClick={props.onClear}>
             {t('search.clear')}
           </button>
         </div>
