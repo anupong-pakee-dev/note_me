@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, login, anon, tokenFrom, clientFor, EMAIL, PASSWORD } from './helpers.ts';
+import { rollback } from '../src/db/migrate.ts';
 
 const NEW_PW = 'a brand new passphrase';
 
@@ -303,6 +304,11 @@ test('profile and settings are stored per user', async () => {
     assert.equal((await api('PATCH', '/account/profile', { display_name: 'Ploy' })).body.display_name, 'Ploy');
     // error messages follow the user's language
     assert.equal((await api('GET', '/notes/abcdefgh')).body.error.message, 'Not found');
+    assert.equal((await api('PATCH', '/account/settings', { locale: 'ja' })).body.locale, 'ja');
+    assert.equal((await api('GET', '/notes/abcdefgh')).body.error.message, '見つかりません');
+    // going back a version keeps the account, in a language that version knows
+    await rollback(env.db, 1);
+    assert.equal((await api('GET', '/account/me')).body.locale, 'en');
   } finally {
     await env.close();
   }

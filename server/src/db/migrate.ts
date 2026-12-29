@@ -1,5 +1,6 @@
 import { type DB, tx, nowIso } from './index.ts';
 import * as m001 from './migrations/001_init.ts';
+import * as m002 from './migrations/002_locale_ja.ts';
 
 interface Migration {
   id: string;
@@ -8,7 +9,7 @@ interface Migration {
 }
 
 /** Every schema change lives in a reversible migration file, applied in order. */
-export const MIGRATIONS: Migration[] = [m001];
+export const MIGRATIONS: Migration[] = [m001, m002];
 
 /** One process at a time changes the schema; the lock ends with the transaction. */
 async function begin(db: DB): Promise<void> {

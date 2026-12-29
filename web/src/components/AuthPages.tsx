@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Trans, useTranslation } from 'react-i18next';
 import { api, ApiError, NetworkError } from '../lib/api.ts';
 import { formatDate } from '../lib/dates.ts';
-import { DEFAULT_SHORTCUT, savePrefs, type Account } from '../lib/prefs.ts';
+import { DEFAULT_SHORTCUT, loadPrefs, savePrefs, type Account, type Locale } from '../lib/prefs.ts';
 import { goPath } from '../lib/route.ts';
 import { SITE } from '../lib/site.ts';
 import { Form } from './Form.tsx';
@@ -18,7 +18,7 @@ import { AuthShell } from './AuthShell.tsx';
 export type AuthMode = 'login' | 'register' | 'check-email' | 'verify' | 'forgot' | 'reset' | 'privacy';
 
 export interface SignInResult {
-  user: Account & { locale: 'th' | 'en'; settings: { capture_shortcut?: string } };
+  user: Account & { locale: Locale; settings: { capture_shortcut?: string } };
 }
 
 interface AuthConfig {
@@ -257,7 +257,7 @@ function RegisterPage() {
         password: form.password,
         display_name: form.display_name,
         accept_terms: form.accept_terms,
-        locale: i18n.language === 'en' ? 'en' : 'th',
+        locale: loadPrefs().locale,
         ...(cfg?.registration === 'invite' ? { invite_code: form.invite_code } : {}),
         ...(cfg?.captcha_site_key ? { captcha_token: captcha } : {}),
       });

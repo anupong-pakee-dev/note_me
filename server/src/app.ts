@@ -13,6 +13,7 @@ import { dataRoutes } from './modules/data/routes.ts';
 import { PUBLIC_SSO_PATHS, ssoRoutes } from './modules/sso/routes.ts';
 import { linkedRoutes } from './modules/linked/routes.ts';
 import { CRON_PATH, cronRoutes } from './modules/cron/routes.ts';
+import { localeFromHeader } from './core/locale.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -48,7 +49,7 @@ const csp = (captcha: boolean) => [
 async function requestLocale(req: FastifyRequest, ctx: AppContext): Promise<string> {
   // Error pages use this too, so it must not fail when the database is away.
   if (req.session) return ctx.auth.locale(req.session.user_id).catch(() => 'th');
-  return /^en/i.test(String(req.headers['accept-language'] ?? '')) ? 'en' : 'th';
+  return localeFromHeader(req.headers['accept-language']);
 }
 
 export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {

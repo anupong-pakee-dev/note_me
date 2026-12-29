@@ -3,11 +3,12 @@ import { initReactI18next } from 'react-i18next';
 import { loadChunk } from './loadChunk.ts';
 import { loadPrefs, type Locale } from './prefs.ts';
 
-// Only the language in use is downloaded; the other loads when the person switches.
+// Only the language in use is downloaded; the others load when the person switches.
 // Adding a language later = adding one more entry here.
 const LOCALES: Record<Locale, () => Promise<{ default: Record<string, unknown> }>> = {
   th: () => import('../locales/th.json'),
   en: () => import('../locales/en.json'),
+  ja: () => import('../locales/ja.json'),
 };
 
 async function ensureLocale(lng: Locale): Promise<void> {

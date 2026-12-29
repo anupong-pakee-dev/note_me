@@ -8,6 +8,14 @@ import {
 } from '../../../../shared/model.ts';
 import { isValidPosition, keyBetween, keysBetween } from '../../../../shared/position.ts';
 import { bodyToItems, itemsToBody } from '../../../../shared/convert.ts';
+import { type Locale, toLocale } from '../../core/locale.ts';
+
+/** The name of a note made from text that two devices changed at once. */
+const COPY_WORDS: Record<Locale, { untitled: string; suffix: string }> = {
+  th: { untitled: 'โน้ต', suffix: ' (สำเนาขัดแย้ง)' },
+  en: { untitled: 'Note', suffix: ' (conflict copy)' },
+  ja: { untitled: 'ノート', suffix: '（競合コピー）' },
+};
 
 const DAY = 86_400_000;
 
@@ -292,12 +300,12 @@ export function createNotesService(db: DB, events: EventBus, opts: NotesOptions)
       if (conflicts.length) {
         // Keep the server's text and save this device's text as a new note.
         conflict_copy_id = crypto.randomUUID();
-        const suffix = await locale() === 'en' ? ' (conflict copy)' : ' (สำเนาขัดแย้ง)';
+        const words = COPY_WORDS[toLocale(await locale())];
         const title = (conflicts.includes('title') ? (ch.title as string) : String(existing.title)) || '';
         await insertNote({
           id: conflict_copy_id,
           kind: 'note',
-          title: (title || (await locale() === 'en' ? 'Note' : 'โน้ต')) + suffix,
+          title: (title || words.untitled) + words.suffix,
           body: conflicts.includes('body') ? (ch.body as string) : String(existing.body),
           status: existing.status,
           position: await positionAfterNote(existing),

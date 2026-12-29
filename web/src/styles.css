@@ -63,6 +63,11 @@
   color: var(--ink);
   background: var(--bg);
 }
+/* Japanese letters from the device's own fonts; lines break between phrases where the browser can */
+:root:lang(ja) {
+  font-family: 'IBM Plex Sans Thai', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', 'Noto Sans CJK JP', Meiryo, system-ui, sans-serif;
+  line-break: strict; word-break: auto-phrase;
+}
 
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -473,6 +478,8 @@ button.avatar { cursor: pointer; }
 .auth-chip { background: var(--auth-chip); border-radius: 22px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .brand.auth-chip { padding: 6px 14px 6px 6px; }
 .auth-top .lang-switch { background: var(--auth-chip); }
+@media (max-width: 379px) { .auth-top { gap: 0.5rem; } .auth-top .lang-switch button { padding: 0 0.5rem; } }
+@media (max-width: 339px) { .auth-top .brand { font-size: 0; gap: 0; padding-right: 6px; } } /* the name stays for screen readers */
 .auth-body { flex: 1; display: flex; align-items: flex-end; justify-content: center; padding-top: 2rem; }
 .auth-tagline { display: none; }
 .auth-tagline-head { margin: 0; font-size: 1.9rem; font-weight: 700; line-height: 1.3; white-space: pre-line; letter-spacing: -0.01em; }

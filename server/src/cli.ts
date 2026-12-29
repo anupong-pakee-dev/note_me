@@ -10,11 +10,12 @@ import { PASSWORD_MIN, passwordProblem } from './modules/auth/password.ts';
 import { listBackups, readBackup, restoreBackup, runBackup } from './modules/data/backup.ts';
 import { importSqlite } from './modules/data/importSqlite.ts';
 import { AppError } from './core/errors.ts';
+import { toLocale } from './core/locale.ts';
 
 const HELP = `note_me — คำสั่งดูแลระบบ (server CLI)
 
 ผู้ใช้
-  create-user <email> [--password-stdin] [--locale th|en]   สร้างบัญชีที่ยืนยันอีเมลแล้ว (เช่น บัญชีแรก หรือเมื่อปิดรับสมัคร)
+  create-user <email> [--password-stdin] [--locale th|en|ja]   สร้างบัญชีที่ยืนยันอีเมลแล้ว (เช่น บัญชีแรก หรือเมื่อปิดรับสมัคร)
   list-users                                               รายชื่อผู้ใช้ สถานะ จำนวนโน้ต และใช้งานล่าสุด
   suspend <email>                                          ระงับบัญชี (ออกจากระบบทุกอุปกรณ์ทันที)
   unsuspend <email>                                        เปิดบัญชีที่ถูกระงับ
@@ -131,7 +132,7 @@ async function main(argv: string[]): Promise<void> {
     switch (cmd) {
       case 'create-user': {
         const email = needEmail();
-        const locale = option('--locale') === 'en' ? 'en' : 'th';
+        const locale = toLocale(option('--locale'));
         await auth.adminCreateUser(email, await askNewPassword(flag('--password-stdin'), email), locale);
         console.log(`สร้างบัญชี ${email} เรียบร้อย (ยืนยันอีเมลแล้ว)`);
         break;

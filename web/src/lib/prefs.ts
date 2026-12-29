@@ -2,7 +2,12 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 // Preferences cached on the device so they work before login and offline.
 
-export type Locale = 'th' | 'en';
+export const LOCALES = ['th', 'en', 'ja'] as const;
+export type Locale = (typeof LOCALES)[number];
+export const isLocale = (v: unknown): v is Locale => LOCALES.includes(v as Locale);
+
+/** Before a language is chosen: Japanese on a Japanese browser, otherwise Thai. */
+const firstLocale = (): Locale => (/^ja\b/i.test(navigator.language) ? 'ja' : 'th');
 
 export interface Prefs {
   locale: Locale;
@@ -18,11 +23,11 @@ export function loadPrefs(): Prefs {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     return {
-      locale: p.locale === 'en' ? 'en' : p.locale === 'th' ? 'th' : navigator.language.startsWith('th') ? 'th' : 'th',
+      locale: isLocale(p.locale) ? p.locale : firstLocale(),
       captureShortcut: typeof p.captureShortcut === 'string' && p.captureShortcut ? p.captureShortcut : DEFAULT_SHORTCUT,
     };
   } catch {
-    return { locale: 'th', captureShortcut: DEFAULT_SHORTCUT };
+    return { locale: firstLocale(), captureShortcut: DEFAULT_SHORTCUT };
   }
 }
 

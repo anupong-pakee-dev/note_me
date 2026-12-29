@@ -149,9 +149,9 @@ test('migrations are reversible', async () => {
     const has = async (table: string) => (await env.db.prepare('SELECT to_regclass(?) t').get(table))!.t !== null;
     assert.ok(await has('notes'));
     assert.deepEqual(await migrate(env.db), [], 'nothing left to do');
-    assert.deepEqual(await rollback(env.db, 1), ['001_init']);
+    assert.deepEqual(await rollback(env.db, 2), ['002_locale_ja', '001_init']);
     assert.ok(!(await has('notes')));
-    assert.deepEqual(await migrate(env.db), ['001_init']);
+    assert.deepEqual(await migrate(env.db), ['001_init', '002_locale_ja']);
     assert.ok(await has('notes'));
   } finally {
     await env.close();

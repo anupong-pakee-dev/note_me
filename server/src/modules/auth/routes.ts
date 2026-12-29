@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { AppError } from '../../core/errors.ts';
 import type { AppContext } from '../../context.ts';
+import { isLocale, localeFromHeader } from '../../core/locale.ts';
 
 export const SESSION_COOKIE = 'sid';
 
@@ -29,7 +30,7 @@ function throttled(reply: FastifyReply, waitMs: number): never {
 
 const bodyOf = (req: FastifyRequest) => (req.body ?? {}) as Record<string, unknown>;
 const requestLocale = (req: FastifyRequest, b: Record<string, unknown>) =>
-  b.locale === 'en' || b.locale === 'th' ? b.locale : /^en/i.test(String(req.headers['accept-language'] ?? '')) ? 'en' : 'th';
+  isLocale(b.locale) ? b.locale : localeFromHeader(req.headers['accept-language']);
 
 /** Cloudflare Turnstile check, only when it is configured (section 9). */
 async function checkCaptcha(ctx: AppContext, token: unknown, ip: string): Promise<void> {

@@ -5,7 +5,7 @@ import { CrashScreen } from './components/CrashGuard.tsx';
 import { Layout } from './components/Layout.tsx';
 import { MainPage } from './components/MainPage.tsx';
 import { Toasts } from './components/Toasts.tsx';
-import { getAccount, loadPrefs, matchesShortcut, savePrefs, setAccount, type Account } from './lib/prefs.ts';
+import { getAccount, loadPrefs, matchesShortcut, savePrefs, setAccount, type Account, type Locale } from './lib/prefs.ts';
 import { startSync, stopSync } from './lib/sync.ts';
 import { closeUserDb, openUserDb, requestPersistentStorage } from './lib/db.ts';
 import { api } from './lib/api.ts';
@@ -175,7 +175,7 @@ function Shell() {
     startSync();
     void requestPersistentStorage();
     // Refresh the account and preferences from the server when online; the local copy works offline.
-    api<Account & { locale: 'th' | 'en'; settings: { capture_shortcut?: string } }>('GET', '/account/me')
+    api<Account & { locale: Locale; settings: { capture_shortcut?: string } }>('GET', '/account/me')
       .then((me) => {
         setAccount(me);
         savePrefs({ locale: me.locale, ...(me.settings.capture_shortcut ? { captureShortcut: me.settings.capture_shortcut } : {}) });

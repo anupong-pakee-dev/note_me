@@ -66,7 +66,7 @@ interface Seed {
 const todayIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
 
 function money(satang: number, locale: string): string {
-  return new Intl.NumberFormat(locale === 'th' ? 'th-TH' : 'en-GB', { style: 'currency', currency: 'THB' }).format(satang / 100);
+  return new Intl.NumberFormat(locale === 'th' ? 'th-TH' : locale === 'ja' ? 'ja-JP' : 'en-GB', { style: 'currency', currency: 'THB' }).format(satang / 100);
 }
 
 function budgetUrl(app: LinkedApp, path: string, params: Record<string, string> = {}): string {

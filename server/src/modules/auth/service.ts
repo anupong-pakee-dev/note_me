@@ -3,6 +3,7 @@ import { type DB, type Row, lockUser, nowIso, tx } from '../../db/index.ts';
 import { AppError } from '../../core/errors.ts';
 import type { Mailer } from '../../core/mailer.ts';
 import { hashPassword, passwordProblem, verifyPassword } from './password.ts';
+import { DEFAULT_LOCALE, type Locale, isLocale, toLocale } from '../../core/locale.ts';
 
 const DAY = 86_400_000;
 const HOUR = 3600_000;
@@ -104,7 +105,7 @@ export function createAuthService(db: DB, mailer: Mailer, opts: AuthOptions) {
     await db.prepare(
       `INSERT INTO users (id, email, email_verified_at, password_hash, display_name, locale, settings, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, '{}', ?, ?)`,
-    ).run(id, email, verified ? now : null, hash, displayName, locale === 'en' ? 'en' : 'th', now, now);
+    ).run(id, email, verified ? now : null, hash, displayName, toLocale(locale), now, now);
     return (await userById(id))!;
   }
 
@@ -407,7 +408,7 @@ export function createAuthService(db: DB, mailer: Mailer, opts: AuthOptions) {
 
     async updateSettings(userId: string, patch: { locale?: unknown; settings?: unknown }): Promise<void> {
       const fields: Record<string, string> = {};
-      if (patch.locale !== undefined && patch.locale !== 'th' && patch.locale !== 'en') fields.locale = 'invalid';
+      if (patch.locale !== undefined && !isLocale(patch.locale)) fields.locale = 'invalid';
       if (patch.settings !== undefined && (typeof patch.settings !== 'object' || patch.settings === null || Array.isArray(patch.settings)))
         fields.settings = 'invalid';
       if (patch.settings !== undefined && JSON.stringify(patch.settings).length > 20_000) fields.settings = 'too_large';
@@ -439,7 +440,7 @@ export function createAuthService(db: DB, mailer: Mailer, opts: AuthOptions) {
     // ---- Administration, used by the CLI only (FR-5.13) ----
 
     /** Creates a confirmed account directly (e.g. the first account when sign-up is closed). */
-    async adminCreateUser(emailInput: string, password: string, locale: 'th' | 'en' = 'th'): Promise<string> {
+    async adminCreateUser(emailInput: string, password: string, locale: Locale = DEFAULT_LOCALE): Promise<string> {
       const email = normalizeEmail(emailInput);
       if (!email) throw new AppError(400, 'VALIDATION_FAILED', { email: 'invalid' });
       if (await userByEmail(email)) throw new AppError(409, 'USER_EXISTS');

@@ -2,8 +2,10 @@
 
 const TZ = 'Asia/Bangkok';
 
+const INTL: Record<string, string> = { th: 'th-TH-u-ca-buddhist', ja: 'ja-JP' };
+
 function intlLocale(locale: string): string {
-  return locale === 'th' ? 'th-TH-u-ca-buddhist' : 'en-GB';
+  return INTL[locale] ?? 'en-GB';
 }
 
 export function formatDateTime(iso: string, locale: string): string {
